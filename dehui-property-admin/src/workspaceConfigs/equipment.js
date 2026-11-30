@@ -8,6 +8,10 @@ export const equipmentTypeOptions = [
   { label: '消防', value: 'FIRE' },
   { label: '配电', value: 'POWER' },
   { label: '给排水', value: 'WATER' },
+  { label: '排水', value: 'DRAINAGE' },
+  { label: '通风', value: 'VENTILATION' },
+  { label: '机电', value: 'MEP' },
+  { label: '厨房', value: 'KITCHEN' },
   { label: '安防', value: 'SECURITY' },
   { label: '其他', value: 'OTHER' }
 ]

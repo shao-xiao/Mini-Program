@@ -104,6 +104,7 @@
             v-if="folderMode"
             :folders="folders"
             :active-folder="activeFolder"
+            :active-record-id="activeEquipmentRecordId"
             :sections="folderModeSections"
             :loading="loading"
             :error-text="listErrorText"
@@ -214,7 +215,13 @@
         </template>
       </DataWorkspace>
 
-    <EquipmentRecordDrawer v-if="hasPermission(equipmentPermissions.view)" ref="equipmentDrawer" :rows="equipmentDetailRows" />
+    <EquipmentRecordDrawer
+      v-if="hasPermission(equipmentPermissions.view)"
+      ref="equipmentDrawer"
+      :rows="equipmentDetailRows"
+      :custom-fields="activeCustomFields"
+      @active-record-change="activeEquipmentRecordId = $event"
+    />
 
     <el-dialog v-model="visible" :title="form.id ? '编辑设备' : '新增设备'" width="620px">
       <el-form ref="formRef" :model="form" :rules="rules" label-width="110px">
@@ -432,6 +439,7 @@ const equipmentMetricStates = equipmentMetrics.states
 const formRef = ref(null)
 const equipmentTableRef = ref(null)
 const equipmentDrawer = ref(null)
+const activeEquipmentRecordId = ref(null)
 const buildings = ref([])
 const formFloors = ref([])
 const formRooms = ref([])

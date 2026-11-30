@@ -121,6 +121,20 @@ public class EquipmentController {
             new ImportFieldDefinition("custom_source_sequence", "原表序号", CustomFieldType.TEXT,
                     "设备导入原表序号", 40, true, false)
     );
+    private static final Set<String> LEDGER_IMPORT_TYPES = Set.of("DRAINAGE", "FIRE", "VENTILATION", "MEP", "HVAC", "KITCHEN");
+    private static final List<ImportFieldDefinition> LEDGER_IMPORT_FIELDS = List.of(
+            new ImportFieldDefinition("custom_brand", "品牌", CustomFieldType.TEXT, "设备来源资料", 50, false, false),
+            new ImportFieldDefinition("custom_specification", "规格", CustomFieldType.TEXT, "设备来源资料", 60, false, false),
+            new ImportFieldDefinition("custom_unit", "单位", CustomFieldType.TEXT, "设备来源资料", 70, false, false),
+            new ImportFieldDefinition("custom_unit_price", "单价", CustomFieldType.CURRENCY, "设备来源资料", 80, false, false),
+            new ImportFieldDefinition("custom_amount", "金额", CustomFieldType.CURRENCY, "设备来源资料", 90, false, false),
+            new ImportFieldDefinition("custom_technical_notes", "技术说明", CustomFieldType.LONG_TEXT, "设备来源资料", 100, false, false),
+            new ImportFieldDefinition("custom_voltage_power", "电压及功率", CustomFieldType.TEXT, "设备来源资料", 110, false, false),
+            new ImportFieldDefinition("custom_delivery_supplier", "供货单位", CustomFieldType.TEXT, "设备来源资料", 120, false, false),
+            new ImportFieldDefinition("custom_delivery_date", "送货日期", CustomFieldType.DATE, "设备来源资料", 130, false, false),
+            new ImportFieldDefinition("custom_source_reference", "来源", CustomFieldType.LONG_TEXT, "设备来源资料", 140, false, false),
+            new ImportFieldDefinition("custom_source_review_note", "核对备注", CustomFieldType.LONG_TEXT, "设备来源资料", 150, false, false)
+    );
     private static final Map<String, String> ORDERABLE_FIELDS = Map.ofEntries(
             Map.entry("equipmentName", "e.equipment_name"),
             Map.entry("equipmentCode", "e.equipment_code"),
@@ -307,6 +321,10 @@ public class EquipmentController {
         }
 
         requireCustomFieldImportService().ensureDefinitions("equipment", IMPORT_CUSTOM_FIELDS);
+        if (rows.stream().anyMatch(value -> value instanceof Map<?, ?> row
+                && isLedgerImportType(row.get("equipmentType")))) {
+            requireCustomFieldImportService().ensureDefinitions("equipment", LEDGER_IMPORT_FIELDS);
+        }
         int totalCount = rows.size();
         int insertedCount = 0;
         int updatedCount = 0;
@@ -354,7 +372,7 @@ public class EquipmentController {
                         JdbcMaps.code("EQP"),
                         equipmentName,
                         equipmentCode,
-                        equipmentTypeFromSystem(systemName),
+                        equipmentTypeForImport(row, systemName),
                         JdbcMaps.str(row, "location", "安装位置"),
                         null,
                         null,
@@ -622,6 +640,15 @@ public class EquipmentController {
         ));
     }
 
+    private static boolean isLedgerImportType(Object value) {
+        return value instanceof String type && LEDGER_IMPORT_TYPES.contains(type.trim());
+    }
+
+    private String equipmentTypeForImport(Map<String, Object> row, String systemName) {
+        String type = JdbcMaps.str(row, "equipmentType");
+        return isLedgerImportType(type) ? type.trim() : equipmentTypeFromSystem(systemName);
+    }
+
     private String equipmentTypeFromSystem(String systemName) {
         if (systemName == null || systemName.isBlank()) {
             return "OTHER";
@@ -671,7 +698,7 @@ public class EquipmentController {
                 WHERE id = ?
                 """,
                 equipmentName,
-                equipmentTypeFromSystem(systemName),
+                equipmentTypeForImport(row, systemName),
                 JdbcMaps.str(row, "location", "安装位置"),
                 JdbcMaps.str(row, "manufacturer", "生产厂家"),
                 JdbcMaps.str(row, "model", "规格型号"),

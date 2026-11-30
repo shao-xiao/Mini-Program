@@ -1,6 +1,7 @@
 import { equipmentIllustrationKind } from './equipmentIllustrations.js'
 
 const collator = new Intl.Collator('zh-CN', { numeric: true })
+const ledgerFolderKeys = ['DRAINAGE', 'FIRE', 'VENTILATION', 'MEP', 'HVAC', 'KITCHEN']
 const folderSections = [
   ['楼宇机电', '建筑运行、能源供应与给排水', ['ELEVATOR', 'HVAC', 'POWER', 'WATER', '通风与净化', '照明']],
   ['安全与通行', '消防防护、出入管理与车辆充电', ['FIRE', 'SECURITY', '出入口设施', '充电设施']],
@@ -10,7 +11,9 @@ const folderSections = [
 export function sectionFolders(folders) {
   const byKey = new Map(folders.map(folder => [folder.key, folder]))
   const sections = []
-  for (const [label, description, keys] of folderSections) {
+  const hasLedgerCategories = ledgerFolderKeys.some(key => key !== 'FIRE' && key !== 'HVAC' && byKey.has(key))
+  const definitions = hasLedgerCategories ? [['设备分类', '', ledgerFolderKeys], ...folderSections] : folderSections
+  for (const [label, description, keys] of definitions) {
     const items = keys.map(key => byKey.get(key)).filter(Boolean)
     if (items.length) sections.push({ label, description, items })
     for (const key of keys) byKey.delete(key)

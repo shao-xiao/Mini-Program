@@ -11,14 +11,14 @@
       <dl class="counts" aria-label="设备统计" aria-live="polite" aria-atomic="true">
         <div class="ledger-count">
           <dt>台账总数</dt>
-          <dd>{{ totalError ? '未取得' : ledgerTotal == null ? '加载中…' : `${ledgerTotal} 台` }}</dd>
+          <dd>{{ totalError ? '未取得' : ledgerTotal == null ? '加载中…' : `${ledgerTotal} 条` }}</dd>
         </div>
         <template v-if="!loading && !errorText">
           <div v-if="filtered">
-            <dt>筛选结果</dt><dd>{{ matchingCount }} 台</dd>
+            <dt>筛选结果</dt><dd>{{ matchingCount }} 条</dd>
           </div>
           <div v-if="activeFolder">
-            <dt>{{ filtered ? '本类命中' : '当前分类' }}</dt><dd>{{ activeFolder.count }} 台</dd>
+            <dt>{{ filtered ? '本类命中' : '当前分类' }}</dt><dd>{{ activeFolder.count }} 条</dd>
           </div>
           <div v-else>
             <dt>设备类型</dt><dd>{{ folders.length }} 个</dd>
@@ -37,19 +37,20 @@
           <h3>{{ section.label }}</h3>
           <span class="section-rule" aria-hidden="true"></span>
           <span class="section-caption">{{ section.description }}</span>
-          <span class="section-count">{{ activeFolder ? section.total + ' 台' : section.items.length + ' 类' }}</span>
+          <span class="section-count">{{ activeFolder ? section.total + ' 条' : section.items.length + ' 类' }}</span>
         </header>
         <ul class="icon-grid" :aria-label="section.label">
           <li v-for="item in section.items" :key="activeFolder ? item.id : item.key">
-            <button v-if="!activeFolder" type="button" class="tile" :data-folder-key="item.key" :aria-label="`打开${item.label}文件夹，${item.count} 台设备`" @click="enter(item)">
+            <button v-if="!activeFolder" type="button" class="tile" :data-folder-key="item.key" :aria-label="`打开${item.label}文件夹，${item.count} 条设备`" @click="enter(item)">
               <span class="folder-art" aria-hidden="true">
                 <span class="folder-sheet"></span>
                 <span class="folder-front"><EquipmentIllustration v-if="coverName(item)" :name="coverName(item)" /><EquipmentTypeIcon v-else :folder="item" /></span>
               </span>
               <span class="tile-name">{{ item.label }}</span>
-              <span class="tile-meta">{{ item.count }} 台</span>
+              <span class="tile-meta">{{ item.count }} 条</span>
             </button>
             <button v-else type="button" class="tile" aria-haspopup="dialog" :aria-label="`查看设备：${item.equipmentName || item.equipmentCode || item.id}`"
+              :class="{ 'is-selected': item.id === activeRecordId }"
               @click="emit('open-record', item, $event.currentTarget)">
               <EquipmentThumbnail class="record-art" :value="item.imageFileIds"><EquipmentIllustration :name="item.equipmentName" /></EquipmentThumbnail>
               <span class="tile-name">{{ item.equipmentName || item.equipmentCode || '未命名设备' }}</span>
@@ -74,6 +75,7 @@ import EquipmentTypeIcon from './EquipmentTypeIcon.vue'
 const props = defineProps({
   folders: { type: Array, required: true },
   activeFolder: { type: Object, default: null },
+  activeRecordId: { type: [String, Number], default: null },
   sections: { type: Array, required: true },
   ledgerTotal: { type: Number, default: null },
   totalError: Boolean,
@@ -175,7 +177,7 @@ watch(() => props.activeFolder?.key ?? null, async (key, previous) => {
   .tile:hover .folder-art, .tile:hover .record-art { transform: translateY(-2px); }
   .back-link:hover { text-decoration: underline; }
 }
-.tile:active { background: var(--dhic-row-selected); }
+.tile:active, .tile.is-selected { background: var(--dhic-row-selected); }
 .tile:active .folder-art, .tile:active .record-art { transform: scale(.96); }
 .tile:focus-visible, .back-link:focus-visible { outline: 2px solid var(--dhic-focus-ring); outline-offset: -2px; }
 .browser-state { min-height: 120px; display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0; color: var(--dhic-text-secondary); }
