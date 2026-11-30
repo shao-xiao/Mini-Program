@@ -18,7 +18,7 @@
             <dt>筛选结果</dt><dd>{{ matchingCount }} 条</dd>
           </div>
           <div v-if="activeFolder">
-            <dt>{{ filtered ? '本类命中' : '当前分类' }}</dt><dd>{{ activeFolder.count }} 条</dd>
+            <dt>{{ filtered ? '本类命中' : '当前分类' }}</dt><dd>{{ activeFolder.count }} 条档案{{ activeFolder.key === 'FIRE' ? declaredQuantity(activeFolder.rows) : '' }}</dd>
           </div>
           <div v-else>
             <dt>设备类型</dt><dd>{{ folders.length }} 个</dd>
@@ -54,7 +54,7 @@
               @click="emit('open-record', item, $event.currentTarget)">
               <EquipmentThumbnail class="record-art" :value="item.imageFileIds"><EquipmentIllustration :name="item.equipmentName" /></EquipmentThumbnail>
               <span class="tile-name">{{ item.equipmentName || item.equipmentCode || '未命名设备' }}</span>
-              <span class="tile-meta">{{ item.equipmentCode || item.location || `ID ${item.id}` }}</span>
+              <span class="tile-meta">{{ item.equipmentCode || item.location || `ID ${item.id}` }}{{ activeFolder.key === 'FIRE' ? declaredQuantity([item]) : '' }}</span>
             </button>
           </li>
         </ul>
@@ -85,6 +85,11 @@ const props = defineProps({
 })
 const emit = defineEmits(['open-folder', 'back', 'open-record', 'retry'])
 const matchingCount = computed(() => props.folders.reduce((sum, folder) => sum + folder.count, 0))
+function declaredQuantity(rows) {
+  const values = rows.map(row => row.customFields?.custom_quantity)
+  if (!values.length || values.some(value => value == null || value === '' || !Number.isFinite(Number(value)))) return ''
+  return ` · 清单数量 ${values.reduce((total, value) => total + Number(value), 0)}`
+}
 const coverExamples = { ELEVATOR: '客梯', HVAC: '新风机', FIRE: '消火栓箱', POWER: '配电柜', WATER: '排污泵' }
 function coverName(folder) {
   return coverExamples[folder.key] || folder.rows.find(row => equipmentIllustrationKind(row.equipmentName) !== 'record')?.equipmentName
