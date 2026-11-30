@@ -788,7 +788,7 @@ const equipmentListState = useWorkspaceListRequestState({
   hasResults: () => list.value.length > 0,
   clearResults: () => {
     list.value = []
-    pagination.total = 0
+    // Keep the page range available while the next page is loading.
     clearWorkspaceSelection()
   }
 })

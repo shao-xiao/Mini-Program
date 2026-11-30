@@ -1,3 +1,9 @@
+## 2026-11-30 设备台账列表分页修复
+
+- 表格翻页请求开始时清空旧行及选中状态，继续使用上次确认的总条数。当前请求成功后，以 `GET /api/equipments` 的实际总条数更新分页，避免分页组件将第 2 页纠正回第 1 页。
+- 正式站 HTTPS 443 已发布 `EquipmentList-2488f049037f.js`，入口及原模块备份位于 `/opt/dehui/frontend/admin/before-equipment-pagination-2488f049037f`。使用独立 Chrome 和浏览器内隔离的分页测试数据复现旧版回跳，验证发布版每页 100 条时第 1、2、3 页及返回第 1 页的活动页码与记录一致。用户已登录标签页连接超时。另复测正式站真实 401 跳转登录通过。
+- 前端 `npm run build` 通过。运行 `node --test tests/equipmentListEnhancements.test.mjs tests/equipmentImport.test.mjs src/utils/equipment*.test.js src/composables/workspace/useWorkspaceRequestState.test.js`，25 项通过。
+
 ## 2026-11-30 后台会话失效自动返回登录页
 
 - 后台受保护接口返回 HTTP 401 或业务码 401 时，统一清除该会话的登录及权限缓存，并替换当前页面为 `/login`。静默权限刷新也执行此流程。登录接口的凭据错误继续交给登录表单处理，权限不足仍走原有 403 流程，旧会话请求的延迟响应不会清除新会话。
