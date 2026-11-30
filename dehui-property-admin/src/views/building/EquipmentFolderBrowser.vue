@@ -1,5 +1,5 @@
 <template>
-  <section ref="browser" class="equipment-browser" aria-label="按设备类型浏览">
+  <section ref="browser" class="equipment-browser" :class="{ 'is-folder-open': activeFolder }" aria-label="按设备类型浏览">
     <header class="browser-header">
       <nav aria-label="文件夹位置">
         <template v-if="activeFolder">
@@ -37,7 +37,7 @@
           <h3>{{ section.label }}</h3>
           <span class="section-rule" aria-hidden="true"></span>
           <span class="section-caption">{{ section.description }}</span>
-          <span class="section-count">{{ activeFolder ? section.total + ' 条' : section.items.length + ' 类' }}</span>
+          <span class="section-count">{{ activeFolder ? (section.items.length < section.total ? `本页 ${section.items.length} / 共 ${section.total} 条` : section.total + ' 条') : section.items.length + ' 类' }}</span>
         </header>
         <ul class="icon-grid" :aria-label="section.label">
           <li v-for="item in section.items" :key="activeFolder ? item.id : item.key">
@@ -150,6 +150,9 @@ watch(() => props.activeFolder?.key ?? null, async (key, previous) => {
 .section-caption, .section-count { font-size: 12px; color: var(--dhic-text-secondary); }
 .section-count { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .section-heading + .icon-grid { padding-block: 4px 0; }
+.is-folder-open .icon-grid { grid-template-columns: repeat(auto-fill, minmax(min(152px, 100%), 1fr)); }
+.is-folder-open .tile { min-height: 126px; }
+.is-folder-open .tile-name { line-height: 1.5; }
 .icon-grid li { min-width: 0; }
 .tile {
   width: 100%; min-height: 116px; padding: 9px 6px; border-radius: 8px;

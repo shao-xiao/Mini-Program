@@ -624,7 +624,7 @@ const activeFolder = computed(() => {
   return folders.value.find(folder => folder.key === folderKey.value)
     ?? { key: folderKey.value, label: folderKey.value ? equipmentTypeText(folderKey.value) : '未分类', count: 0, rows: [] }
 })
-const recordSections = computed(() => sectionRecords(activeFolder.value?.rows ?? [], sortCount.value > 0))
+const recordSections = computed(() => sectionRecords(activeFolder.value?.rows ?? [], sortCount.value > 0, activeFolder.value?.key))
 const folderModeSections = computed(() => activeFolder.value
   ? pageSections(recordSections.value, folderPagination.currentPage, folderPagination.pageSize)
   : sectionFolders(folders.value))

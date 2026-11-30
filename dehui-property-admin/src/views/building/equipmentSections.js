@@ -73,6 +73,85 @@ const types = {
   record: ['其他在册设备', '按档案名称查阅']
 }
 
+const functionalGroups = {
+  DRAINAGE: [
+    ['污废水抽排', /排污泵/],
+    ['污水提升', /提升/],
+    ['餐饮油水分离', /油水分离/]
+  ],
+  FIRE: [
+    ['消防供水与稳压', /消防泵|喷淋泵|稳压/],
+    ['消火栓设施', /消火栓/],
+    ['气体灭火', /气体灭火|七氟丙烷/],
+    ['楼梯间与前室加压送风', /加压送风/],
+    ['消防补风', /补风/],
+    ['消防排烟', /排烟/]
+  ],
+  VENTILATION: [
+    ['新风与热回收', /新风|热回收/],
+    ['车库平战两用通风', /车库.*兼消防/],
+    ['变电站事故通风', /变电站.*灭火后/],
+    ['配电与机房通风', /排气扇|机房|配电|强电间|消控室|泵房/],
+    ['厨房与餐厅送排风', /餐厅|厨房/],
+    ['卫生与环保排风', /卫生[间问]|垃圾房|污水/],
+    ['车库与办公空间通风', /车库|房[间问]|过厅|值班室/]
+  ],
+  MEP: [
+    ['配电与变压', /变压器/],
+    ['光伏发电与并网', /光伏|逆变器/],
+    ['车辆充电', /充电桩|特来电/],
+    ['电梯运输', /电梯/],
+    ['建筑出入口', /旋转门/],
+    ['照明与信息显示', /照明|显示屏/]
+  ],
+  HVAC: [
+    ['室内末端', /内机/, '由地下层到地上层'],
+    ['室外机组', /外机/]
+  ],
+  KITCHEN: [
+    ['工作台与储物', /工作[台柜]|货架|层架|仓架|挂墙|[碗碟件]柜|补角板/],
+    ['食材清洗与备料', /理鱼台|洗米机/],
+    ['冷藏冷冻与制冰', /冰箱|冷藏|冷冻|制冰/],
+    ['烹饪与蒸烤', /燃气|电磁|蒸烤箱|煮[面汤]|炉|灶/],
+    ['保温与供餐', /保温|发餐|售卖台/],
+    ['供水与水槽', /水龙头|龙头|盆[台柜]|洗手池|热水器|开水器|净水器/],
+    ['洗碗与餐具清洁', /洗碗机(?!.*罩)|洁碟台|污碟台|残菜台/],
+    ['消毒与虫害控制', /消毒|灭蝇灯/],
+    ['油烟净化与通风', /新风|排风|烟罩|集气罩|净化器|风幕机|风机控制箱/],
+    ['厨房灭火', /灭火系统/],
+    ['回收与废弃物处理', /回收|推车|平板车|垃圾桶|油水分离/]
+  ]
+}
+
+function floorRank(location) {
+  const floor = String(location || '').trim().toUpperCase()
+  if (/^B\d+$/.test(floor)) return -Number(floor.slice(1))
+  if (/^\d+F$/.test(floor)) return Number(floor.slice(0, -1))
+  return Number.MAX_SAFE_INTEGER
+}
+
+function sectionByFunction(rows, hasCustomSort, folderKey, sortByText) {
+  const rules = functionalGroups[folderKey]
+  if (!rules) return null
+  const sections = [...rules, ['其他在册设备', /./]].map(([label, pattern, description]) => (
+    { label, pattern, description, items: [] }
+  ))
+  for (const row of rows) {
+    const name = String(row.equipmentName || '').normalize('NFKC').replace(/\s+/g, '')
+    const section = sections.find(group => group.pattern.test(name)) || sections.at(-1)
+    section.items.push(row)
+  }
+  return sections.filter(section => section.items.length).map(({ label, description, items }) => {
+    if (!hasCustomSort) items.sort((a, b) => (
+      (folderKey === 'HVAC' ? floorRank(a.location) - floorRank(b.location) : 0)
+      || sortByText(a.equipmentName || '', b.equipmentName || '')
+      || sortByText(a.equipmentCode || '', b.equipmentCode || '')
+      || sortByText(String(a.id), String(b.id))
+    ))
+    return { label, description, items }
+  })
+}
+
 function recordKind(row) {
   const name = row.equipmentName || ''
   if (/消毒灯|灭蝇灯/.test(name)) return 'hygieneLamp'
@@ -80,7 +159,10 @@ function recordKind(row) {
   return equipmentIllustrationKind(name)
 }
 
-export function sectionRecords(rows, hasCustomSort) {
+export function sectionRecords(rows, hasCustomSort, folderKey) {
+  const functionalSections = sectionByFunction(rows, hasCustomSort, folderKey, collator.compare)
+  if (functionalSections) return functionalSections
+
   const groups = new Map()
   for (const row of rows) {
     const kind = recordKind(row)
