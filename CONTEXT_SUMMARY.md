@@ -3,6 +3,8 @@
 - 后台受保护接口返回 HTTP 401 或业务码 401 时，统一清除该会话的登录及权限缓存，并替换当前页面为 `/login`。静默权限刷新也执行此流程。登录接口的凭据错误继续交给登录表单处理，权限不足仍走原有 403 流程，旧会话请求的延迟响应不会清除新会话。
 - 在 `dehui-property-admin` 运行 `npm run test:components -- tests/components/AdminSessionExpiry.vitest.js`、`node --test src/router/authGuard.test.js src/utils/authStorage.test.js` 和 `npm run build`，12 项测试及构建均通过。验证使用本地测试和构建，无服务端口。
 
+- 正式站已于 2026-11-30 发布。Nginx 现网后台根目录为 `/opt/dehui/frontend/admin/dist`，在现有前端包上发布等效会话补丁 `index-session-797382fa5c05.js`，保留楼宇查看器 import map 和附加入口。发布前原文件备份位于 `/opt/dehui/frontend/admin/before-session-expiry-cfp99io6`。在独立 Chrome 会话通过 HTTPS 443 实测，从 `/403` 和 `/dashboard` 携带测试失效会话进入，真实权限接口均返回 HTTP 401，登录页正常渲染且会话缓存已清理。
+
 ## 2026-11-27 B2 图纸按需读取与切换首帧
 
 - 正式站 B2 六个页签使用已鉴权的楼层首帧。四个专业按需读取当前工况、建筑和 GLB 分段，原 PDF 及可点底图沿用原楼层附件，仅在打开时读取。会话内合并重复请求，复用时重新检查专业附件的读取权限。受保护的补充包绑定 B2 楼层字段 custom_b2_model_systems_v2，附件 281 匿名范围读取返回 401。
