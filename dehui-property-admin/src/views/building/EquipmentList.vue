@@ -595,6 +595,29 @@ const {
   }
 }))
 
+const sourceFieldKeys = [
+  'custom_brand', 'custom_specification', 'custom_unit', 'custom_unit_price', 'custom_amount',
+  'custom_technical_notes', 'custom_voltage_power', 'custom_delivery_supplier',
+  'custom_delivery_date', 'custom_source_reference', 'custom_source_review_note'
+]
+
+watch([folderMode, activeCustomFields, activeViewId, isViewDirty], () => {
+  if (folderMode.value || isViewDirty.value) return
+  if (!workspaceViews.value.some(view => view.id === activeViewId.value && view.system)) return
+  const available = new Set(activeCustomFields.value.map(field => field.key))
+  const missing = sourceFieldKeys.filter(key => available.has(key) && !tablePrefs.visibleColumns.includes(key))
+  if (!sourceFieldKeys.some(key => available.has(key))) return
+
+  const username = localStorage.getItem('username') || 'anonymous'
+  const preferenceKey = `dhic-equipment-source-columns-v1:${username}:${activeViewId.value}`
+  if (localStorage.getItem(preferenceKey)) return
+  if (missing.length) {
+    updateVisibleColumns([...tablePrefs.visibleColumns, ...missing])
+    saveCurrentView()
+  }
+  localStorage.setItem(preferenceKey, '1')
+}, { immediate: true })
+
 const folders = computed(() => groupEquipmentRecords(visibleRecords.value))
 const activeFolder = computed(() => {
   if (folderKey.value === null) return null
