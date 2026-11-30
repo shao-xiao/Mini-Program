@@ -8,6 +8,24 @@ const request = axios.create({
   timeout: 10000
 })
 
+function handleUnauthorized(config, error) {
+  if (config?.url === '/system/login') return false
+
+  const token = localStorage.getItem('token')
+  if ((token || '') !== (config?.headers?.Authorization || '')) return true
+  if (!token && window.location.pathname === '/login') return true
+
+  clearAdminSession()
+  if (window.location.pathname !== '/login') {
+    if (config?.silent !== true) {
+      ElMessage.error('未登录或登录已过期')
+      error.requestMessageShown = true
+    }
+    window.location.replace('/login')
+  }
+  return true
+}
+
 request.interceptors.request.use(
   config => {
     const token = localStorage.getItem('token')
@@ -31,6 +49,7 @@ request.interceptors.response.use(
 
     if (res && res.code !== undefined) {
       if (res.code !== 200) {
+        if (res.code === 401 && handleUnauthorized(response.config, res)) return Promise.reject(res)
         if (!silent) {
           ElMessage.error(res.message || '请求失败')
           res.requestMessageShown = true
@@ -47,18 +66,15 @@ request.interceptors.response.use(
     const status = error.response?.status
     const silent = error.config?.silent === true
 
+    if (status === 401 && handleUnauthorized(error.config, error)) {
+      return Promise.reject(error)
+    }
+
     if (silent) {
       return Promise.reject(error)
     }
 
-    if (status === 401) {
-      ElMessage.error('未登录或登录已过期')
-      error.requestMessageShown = true
-
-      clearAdminSession()
-
-      window.location.href = '/login'
-    } else if (status === 403) {
+    if (status === 403) {
       ElMessage.error('无权限访问')
       error.requestMessageShown = true
     } else {
