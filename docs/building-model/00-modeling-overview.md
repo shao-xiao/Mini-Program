@@ -6,9 +6,11 @@
 
 | 任务 | 阅读顺序 | 交付物 |
 | --- | --- | --- |
-| 快速建立楼层 | [二维底图](01-floor-base-plan.md) → [底图制作技能](../../.agents/skills/dhic-floor-base-plan/SKILL.md) → [验证](05-model-verification.md) | 可单独打开的底图、空间边界、点选详情和业务绑定清单 |
-| 深化某一专业 | 已发布楼层底图 → 下表对应专业 → [系统拓扑](04-system-topology.md) → [验证](05-model-verification.md) | 独立专业图层、对象和连接、原理图锚点、运行说明及待核清单 |
-| 更新已有模型 | [三维装配](02-building-3d-model.md) → 读目标楼层指定版本的清单 → 涉及 DWG 时读 [DWG 装配步骤](../../.agents/skills/dhic-dwg-floor-assembly/SKILL.md) → [验证](05-model-verification.md) | 复用原有 ID 和构件的新楼层版本、变化项目、跨层接口 |
+| A 新建二维底图 | [CAD 提取](cad-extraction.md) → [二维底图](01-floor-base-plan.md) → [底图技能](../../.agents/skills/dhic-floor-base-plan/SKILL.md) → 用目标层建筑 DWG、剖面作图 → [验收](05-model-verification.md) | 默认管理视图，原图另开；空间、底图、绑定、配准及提取报告 |
+| B 三维建筑 | 已验二维空间 → [三维装配](02-building-3d-model.md) → [装配细则](../building-model-assembly.md) → 已有 GLB 补图时用 [DWG 技能](../../.agents/skills/dhic-dwg-floor-assembly/SKILL.md) → 核本层建筑图、剖面与原型 → [验收](05-model-verification.md) | 复用房间 ID、包围体与坐标的楼层 GLB 和清单 |
+| C 五专业 | 已验二维底图 → 下表仅选本次专业 → [系统拓扑](04-system-topology.md) → 专业平面、系统图、设备表 → [验收](05-model-verification.md) | 可点选构件、已核连接和原理图锚点 |
+
+需要实例时只选最接近的一份：建筑空间与核心筒查 B2，装修补图查 B1，多专业系统证据查 3F。任务历史仅在追溯时读取。
 
 ## 四种对象与资料归属
 

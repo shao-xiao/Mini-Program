@@ -1,3 +1,7 @@
+## 2026-12-07 9F 二维底图试点
+
+[9F CAD 提取与验收记录](task-history/2026-12-07-9f-cad-floor-base.md)记录了首版可点选管理平面，正式房间绑定待台账，闭合候选面另需核图。
+
 ## 2026-12-07 楼层建模规范入口
 
 [楼层建模总规范](docs/building-model/00-modeling-overview.md)统一二维空间、三维装配与五专业拓扑的读取顺序；首期按楼层验收可点选的二维底图。文档调整及核验范围见[任务记录](task-history/2026-12-07-floor-modeling-standards.md)。
