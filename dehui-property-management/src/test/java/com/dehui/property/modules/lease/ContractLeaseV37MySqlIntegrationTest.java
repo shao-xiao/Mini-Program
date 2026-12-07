@@ -1,9 +1,15 @@
 package com.dehui.property.modules.lease;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.dehui.property.common.BusinessException;
+import com.dehui.property.modules.contract.application.ContractApplicationService;
+import com.dehui.property.modules.contract.domain.model.ContractStatus;
+import com.dehui.property.modules.contract.dto.ContractDateUpdateRequest;
+import com.dehui.property.modules.contract.dto.ContractResponse;
 import com.dehui.property.modules.contract.infrastructure.repository.ContractRepository;
 import com.dehui.property.modules.lease.application.LeaseApplicationService;
 import com.dehui.property.modules.lease.dto.LeaseActionRequest;
@@ -13,6 +19,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -42,6 +49,7 @@ class ContractLeaseV37MySqlIntegrationTest {
 
     private DriverManagerDataSource dataSource;
     private JdbcTemplate jdbcTemplate;
+    private ContractApplicationService contractService;
     private LeaseApplicationService leaseService;
     private TransactionTemplate transactionTemplate;
     private final List<Long> leaseIds = new ArrayList<>();
@@ -63,6 +71,8 @@ class ContractLeaseV37MySqlIntegrationTest {
         assertDevelopmentDatabase(dataSource);
         jdbcTemplate = new JdbcTemplate(dataSource);
         transactionTemplate = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
+        contractService = new ContractApplicationService(new ContractRepository(jdbcTemplate),
+                new DomainEventRepository(jdbcTemplate), new ObjectMapper().findAndRegisterModules());
         leaseService = new LeaseApplicationService(
                 new LeaseRepository(jdbcTemplate),
                 new ContractRepository(jdbcTemplate),
@@ -167,6 +177,107 @@ class ContractLeaseV37MySqlIntegrationTest {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    void dateCorrectionPreservesTermsAndLeaseAndAuditsOnlyOnce() {
+        Long contractId = contractIds.getFirst();
+        jdbcTemplate.update("""
+                UPDATE contract_revision SET billing_terms_snapshot = JSON_OBJECT('cycle', 'monthly')
+                WHERE contract_id = ? AND revision_no = 1
+                """, contractId);
+        ContractResponse updated = correctDates(contractId, "2025-12-01", "2100-01-01", 0);
+        assertEquals(ContractStatus.ACTIVE, updated.status());
+        assertEquals(LocalDate.parse("2025-12-01"), updated.startDate());
+        assertEquals(LocalDate.parse("2100-01-01"), updated.endDate());
+        assertEquals(LocalDate.parse("2026-01-01"), updated.effectiveDate());
+        assertEquals(tenantId, updated.tenantId());
+        assertEquals(List.of(roomId), updated.roomIds());
+        assertEquals(1, updated.version());
+        assertEquals(2, updated.currentRevisionNo());
+        assertEquals(0L, leaseVersion(leaseIds.getFirst()));
+        assertEquals("monthly", jdbcTemplate.queryForObject("""
+                SELECT billing_terms_snapshot->>'$.cycle' FROM contract_revision
+                WHERE contract_id = ? AND revision_no = 2 AND change_reason = '录入日期校正'
+                """, String.class, contractId));
+        assertEquals(409, assertThrows(BusinessException.class,
+                () -> correctDates(contractId, "2025-12-01", "2100-01-02", 0)).getCode());
+        assertEquals(1, correctDates(contractId, "2025-12-01", "2100-01-01", 1).version());
+        assertEquals(1, jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM domain_audit_log WHERE aggregate_type = 'Contract' AND aggregate_id = ?
+                AND action = 'CORRECT_DATES' AND operator_id = ?
+                AND JSON_EXTRACT(before_snapshot, '$.startDate') <> JSON_EXTRACT(after_snapshot, '$.startDate')
+                AND JSON_EXTRACT(before_snapshot, '$.endDate') <> JSON_EXTRACT(after_snapshot, '$.endDate')
+                """, Integer.class, contractId, OPERATOR_ID));
+        assertEquals(1, jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM outbox_event WHERE aggregate_type = 'Contract' AND aggregate_id = ?
+                AND event_type = 'ContractDatesCorrected'
+                """, Integer.class, contractId));
+    }
+
+    @Test
+    void draftWithNullEffectiveDateCanBeCorrectedAndOtherStatesReject() {
+        Long id = contractIds.getFirst();
+        jdbcTemplate.update("UPDATE contract SET status = 'DRAFT', effective_date = NULL WHERE id = ?", id);
+        ContractResponse result = correctDates(id, "2025-01-01", "2100-01-01", 0);
+        assertNull(result.effectiveDate());
+        assertEquals(ContractStatus.DRAFT, result.status());
+        assertEquals(400, assertThrows(BusinessException.class,
+                () -> correctDates(id, "2101-01-01", "2100-01-01", 1)).getCode());
+        for (ContractStatus status : ContractStatus.values()) {
+            if (status == ContractStatus.DRAFT || status == ContractStatus.ACTIVE) continue;
+            jdbcTemplate.update("UPDATE contract SET status = ? WHERE id = ?", status.name(), id);
+            assertEquals(409, assertThrows(BusinessException.class,
+                    () -> correctDates(id, "2025-01-01", "2102-01-01", 1)).getCode());
+        }
+    }
+
+    @Test
+    void dateCorrectionProtectsLinkedLeaseAndBillingPlanPeriods() {
+        Long id = contractIds.getFirst();
+        BusinessException leaseError = assertThrows(BusinessException.class,
+                () -> correctDates(id, "2026-02-01", "2099-12-31", 0));
+        assertEquals(409, leaseError.getCode());
+        assertTrue(leaseError.getMessage().contains("租约"));
+        transactionTemplate.executeWithoutResult(tx -> {
+            jdbcTemplate.update("UPDATE lease SET status = 'CANCELLED' WHERE id = ?", leaseIds.getFirst());
+            jdbcTemplate.update("""
+                    INSERT INTO billing_plan (tenant_id, contract_id, plan_no, plan_name, effective_from,
+                      effective_to, billing_cycle, due_rule, currency, status, created_by, updated_by)
+                    VALUES (?, ?, ?, 'date correction test', '2026-02-01', '2026-12-31',
+                      'MONTHLY', 'PERIOD_END', 'CNY', 'ACTIVE', ?, ?)
+                    """, tenantId, id, UUID.randomUUID().toString(), OPERATOR_ID, OPERATOR_ID);
+            BusinessException planError = assertThrows(BusinessException.class, () -> contractService.correctDates(id,
+                    new ContractDateUpdateRequest(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-10-01"),
+                            0L, null), OPERATOR_ID));
+            assertEquals(409, planError.getCode());
+            assertTrue(planError.getMessage().contains("计费计划"));
+            assertEquals(0L, jdbcTemplate.queryForObject("SELECT version FROM contract WHERE id = ?", Long.class, id));
+            tx.setRollbackOnly();
+        });
+    }
+
+    @Test
+    void failedRevisionRollsBackDateCorrection() {
+        Long id = contractIds.getFirst();
+        jdbcTemplate.update("""
+                INSERT INTO contract_revision (contract_id, revision_no, effective_from)
+                VALUES (?, 2, '2026-01-01')
+                """, id);
+        assertThrows(DuplicateKeyException.class, () -> correctDates(id, "2025-11-01", "2100-01-01", 0));
+        assertEquals(1, jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM contract WHERE id = ? AND start_date = '2026-01-01'
+                AND end_date = '2099-12-31' AND current_revision_no = 1 AND version = 0
+                """, Integer.class, id));
+        assertEquals(0, jdbcTemplate.queryForObject("""
+                SELECT COUNT(*) FROM domain_audit_log WHERE aggregate_type = 'Contract' AND aggregate_id = ?
+                """, Integer.class, id));
+    }
+
+    private ContractResponse correctDates(Long id, String start, String end, long version) {
+        ContractDateUpdateRequest request = new ContractDateUpdateRequest(
+                LocalDate.parse(start), LocalDate.parse(end), version, "录入日期校正");
+        return transactionTemplate.execute(tx -> contractService.correctDates(id, request, OPERATOR_ID));
     }
 
     private boolean checkInAfterBarrier(Long leaseId, CyclicBarrier start) throws Exception {

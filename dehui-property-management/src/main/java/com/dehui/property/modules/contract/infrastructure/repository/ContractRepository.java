@@ -345,6 +345,62 @@ public class ContractRepository {
         return version + 1;
     }
 
+    public void requirePeriodsInside(Long id, LocalDate startDate, LocalDate endDate) {
+        Boolean leaseOutside = jdbcTemplate.queryForObject(
+                """
+                SELECT EXISTS (SELECT 1 FROM lease
+                    WHERE contract_id = ? AND deleted = 0 AND status <> 'CANCELLED'
+                      AND (planned_start_date < ? OR planned_end_date > ?))
+                """,
+                Boolean.class, id, startDate, endDate
+        );
+        if (Boolean.TRUE.equals(leaseOutside)) {
+            throw new BusinessException(409, "修改后的期限不能排除已关联租约的计划履约日期");
+        }
+        Boolean planOutside = jdbcTemplate.queryForObject(
+                """
+                SELECT EXISTS (SELECT 1 FROM billing_plan
+                    WHERE contract_id = ? AND deleted = 0
+                      AND (effective_from < ? OR effective_to > ?))
+                """,
+                Boolean.class, id, startDate, endDate
+        );
+        if (Boolean.TRUE.equals(planOutside)) {
+            throw new BusinessException(409, "修改后的期限不能排除已关联计费计划的有效期");
+        }
+    }
+
+    public void correctDates(ContractSnapshot current, LocalDate startDate, LocalDate endDate, Long operatorId) {
+        int updated = jdbcTemplate.update(
+                """
+                UPDATE contract
+                SET start_date = ?, end_date = ?, current_revision_no = current_revision_no + 1,
+                    version = version + 1, updated_by = ?
+                WHERE id = ? AND version = ? AND deleted = 0
+                """,
+                startDate, endDate, operatorId, current.id(), current.version()
+        );
+        requireOptimisticUpdate(updated);
+    }
+
+    public void addDateRevision(ContractSnapshot current, LocalDate effectiveFrom, String reason, Long operatorId) {
+        int nextRevision = current.currentRevisionNo() + 1;
+        int copied = jdbcTemplate.update(
+                """
+                INSERT INTO contract_revision (contract_id, revision_no, rent_terms_snapshot, deposit_terms_snapshot,
+                    billing_terms_snapshot, change_reason, effective_from, created_by, updated_by)
+                SELECT contract_id, ?, rent_terms_snapshot, deposit_terms_snapshot, billing_terms_snapshot, ?, ?, ?, ?
+                FROM contract_revision WHERE contract_id = ? AND revision_no = ? AND deleted = 0
+                """,
+                nextRevision, reason, effectiveFrom, operatorId, operatorId, current.id(), current.currentRevisionNo()
+        );
+        if (copied == 0) {
+            // Legacy contracts can have a revision number without a persisted terms snapshot.
+            addRevision(current.id(), nextRevision, current.rentAmount(), current.depositAmount(), current.currency(),
+                    effectiveFrom, reason, operatorId);
+        }
+    }
+
     public long extendForRenewal(
             ContractSnapshot current,
             LocalDate effectiveFrom,

@@ -294,6 +294,10 @@ export function useTenantWorkspace() {
       : request.post('/contracts', payload))
   }
 
+  async function saveContractDates(contractId, payload) {
+    return runSaving(() => request.put(`/contracts/${contractId}/dates`, payload, { silent: true }))
+  }
+
   async function transitionContract(contract, action, reason) {
     const endpoint = contractTransitionEndpoints[action]
     if (!endpoint) throw new Error(`不支持的合同状态操作：${action}`)
@@ -379,6 +383,7 @@ export function useTenantWorkspace() {
     setEmergencyContact,
     loadServiceManagers,
     saveContract,
+    saveContractDates,
     transitionContract,
     checkInContract,
     checkOutLease

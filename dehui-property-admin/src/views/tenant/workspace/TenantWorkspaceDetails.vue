@@ -66,7 +66,12 @@
       <el-tabs :model-value="activeTab" class="detail-tabs" @update:model-value="$emit('update:activeTab', $event)">
         <template v-if="contract">
           <el-tab-pane label="合同概览" name="overview">
-            <ContractOverview :contract="contract" :custom-fields="customFields" />
+            <ContractOverview
+              :contract="contract"
+              :custom-fields="customFields"
+              :can-edit-dates="canUpdateContract && canCorrectContractDates(contract)"
+              @edit-dates="$emit('edit-contract-dates', contract)"
+            />
           </el-tab-pane>
           <el-tab-pane label="租赁房间" name="rooms">
             <GridPanel title="合同关联的全部房间" :count="roomRows.length">
@@ -242,6 +247,7 @@ import { ArrowDown, Back, Document, Setting } from '@element-plus/icons-vue'
 import CustomFieldCellRenderer from '../../../components/workspace/CustomFieldCellRenderer.vue'
 import WorkspaceDataGrid from '../../../components/workspace/WorkspaceDataGrid.vue'
 import TenantContractLifecycleNotice from './TenantContractLifecycleNotice.vue'
+import { canCorrectContractDates } from './tenantWorkspace.js'
 
 defineOptions({ name: 'TenantWorkspaceDetails' })
 
@@ -276,7 +282,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits([
-  'update:activeTab', 'retry', 'edit-tenant', 'create-contract', 'edit-contract', 'upload-contract', 'preview-contract',
+  'update:activeTab', 'retry', 'edit-tenant', 'create-contract', 'edit-contract', 'edit-contract-dates', 'upload-contract', 'preview-contract',
   'submit-contract', 'approve-contract', 'activate-contract', 'checkin', 'checkout', 'terminate-contract',
   'cancel-contract', 'edit-custom-values', 'manage-custom-fields', 'create-contact', 'edit-contact',
   'deactivate-contact', 'delete-contact', 'promote-responsible', 'set-responsible', 'set-emergency', 'open-spaces', 'select-contract', 'back-to-contracts',
@@ -515,8 +521,9 @@ const TenantOverview = defineComponent({
 
 const ContractOverview = defineComponent({
   name: 'ContractOverview',
-  props: { contract: Object, customFields: Array },
-  setup(overviewProps) {
+  props: { contract: Object, customFields: Array, canEditDates: Boolean },
+  emits: ['edit-dates'],
+  setup(overviewProps, { emit }) {
     return () => h('div', { class: 'overview-stack' }, [
       h('dl', { class: 'overview-grid' }, [
         detail('合同编号', overviewProps.contract?.contractNo),
@@ -524,7 +531,12 @@ const ContractOverview = defineComponent({
         detail('合同状态', overviewProps.contract?.status),
         detail('租赁房间', overviewProps.contract?.roomSummary),
         detail('开始日期', overviewProps.contract?.startDate),
-        detail('结束日期', overviewProps.contract?.endDate),
+        detail('结束日期', overviewProps.contract?.endDate, overviewProps.canEditDates ? h('button', {
+          type: 'button',
+          class: 'contract-dates-action',
+          'aria-label': '修改合同起止日期',
+          onClick: () => emit('edit-dates')
+        }, '修改日期') : null),
         detail('生效日期', overviewProps.contract?.effectiveDate),
         detail('签署时间', formatDateTime(overviewProps.contract?.signedAt)),
         detail('月租金额', money(overviewProps.contract?.rentAmount)),
@@ -600,8 +612,11 @@ const BillPanel = defineComponent({
   }
 })
 
-function detail(label, value) {
-  return h('div', [h('dt', label), h('dd', value === undefined || value === null || value === '' ? '-' : String(value))])
+function detail(label, value, action = null) {
+  return h('div', [
+    h('dt', action ? { class: 'detail-label-action' } : null, [label, action]),
+    h('dd', value === undefined || value === null || value === '' ? '-' : String(value))
+  ])
 }
 
 function overviewGroup(title, items, options = {}) {
@@ -862,6 +877,34 @@ function money(value) {
   color: var(--dhic-text-muted);
   font-size: 11px;
   line-height: 1.35;
+}
+
+.overview-stack :deep(.detail-label-action) {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+}
+
+.overview-stack :deep(.contract-dates-action) {
+  border: 0;
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--dhic-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.overview-stack :deep(.contract-dates-action:hover) {
+  text-decoration: underline;
+}
+
+.overview-stack :deep(.contract-dates-action:focus-visible) {
+  outline: 2px solid var(--dhic-primary);
+  outline-offset: 2px;
 }
 
 .overview-stack :deep(.overview-grid dd),

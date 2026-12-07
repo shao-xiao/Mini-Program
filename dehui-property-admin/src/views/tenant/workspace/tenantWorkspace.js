@@ -27,6 +27,10 @@ export function normalizeTenantRecord(record = {}) {
   }
 }
 
+export function canCorrectContractDates(contract) {
+  return ['DRAFT', 'ACTIVE'].includes(contract?.status)
+}
+
 export function normalizeContractRecord(record = {}) {
   const roomIds = uniqueValues(record.roomIds || (record.roomId ? [record.roomId] : []), Number)
   const roomNames = uniqueValues(record.roomNames || (record.roomName ? [record.roomName] : []), String)

@@ -36,6 +36,7 @@ class ContractLeasePermissionMappingTest {
         assertAllowed("GET", "/api/contracts/search", "contract:view");
         assertAllowed("POST", "/api/contracts", "contract:create");
         assertAllowed("PUT", "/api/contracts/42", "contract:update");
+        assertDedicatedAction("PUT", "/api/contracts/42/dates", "contract:update", "contract:view");
         assertAllowed("GET", "/api/leases/search", "lease:view");
         assertAllowed("POST", "/api/leases", "lease:create");
         AccessResult denied = authorize("POST", "/api/leases", "lease:view");

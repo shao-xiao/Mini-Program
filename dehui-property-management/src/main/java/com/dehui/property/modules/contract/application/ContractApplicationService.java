@@ -5,6 +5,7 @@ import com.dehui.property.common.PageResponse;
 import com.dehui.property.modules.contract.domain.model.ContractStatus;
 import com.dehui.property.modules.contract.domain.service.ContractStateMachine;
 import com.dehui.property.modules.contract.dto.ContractCreateRequest;
+import com.dehui.property.modules.contract.dto.ContractDateUpdateRequest;
 import com.dehui.property.modules.contract.dto.ContractHistoryResponse;
 import com.dehui.property.modules.contract.dto.ContractResponse;
 import com.dehui.property.modules.contract.dto.ContractSummaryResponse;
@@ -107,6 +108,36 @@ public class ContractApplicationService {
         );
         ContractResponse updated = repository.find(id);
         record("Contract", id, "REVISE", current, updated, operatorId, "ContractRevised");
+        return updated;
+    }
+
+    @Transactional
+    public ContractResponse correctDates(Long id, ContractDateUpdateRequest request, Long operatorId) {
+        validateDates(request.startDate(), request.endDate());
+        ContractSnapshot current = repository.lock(id);
+        if (current.status() != ContractStatus.DRAFT && current.status() != ContractStatus.ACTIVE) {
+            throw new BusinessException(409, "只有草稿或生效合同可以修改起止日期");
+        }
+        if (request.version() != current.version()) {
+            throw new BusinessException(409, "合同版本已变化，请刷新后重试");
+        }
+
+        ContractResponse before = repository.find(id);
+        if (current.startDate().equals(request.startDate()) && current.endDate().equals(request.endDate())) {
+            return before;
+        }
+        LocalDate effectiveDate = before.effectiveDate();
+        if (effectiveDate != null && effectiveDate.isAfter(request.endDate())) {
+            throw new BusinessException(400, "合同结束日期不能早于已有生效日期");
+        }
+
+        repository.requirePeriodsInside(id, request.startDate(), request.endDate());
+        repository.correctDates(current, request.startDate(), request.endDate(), operatorId);
+        String reason = request.changeReason() == null || request.changeReason().isBlank()
+                ? "校正合同起止日期" : request.changeReason().strip();
+        repository.addDateRevision(current, effectiveDate == null ? request.startDate() : effectiveDate, reason, operatorId);
+        ContractResponse updated = repository.find(id);
+        record("Contract", id, "CORRECT_DATES", before, updated, operatorId, "ContractDatesCorrected");
         return updated;
     }
 
