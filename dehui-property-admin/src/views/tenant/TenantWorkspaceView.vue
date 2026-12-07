@@ -555,9 +555,20 @@ async function setEmergencyContact(contact) {
   }
 }
 
-function openContractEditor(contract = null) {
+async function openContractEditor(contract = null) {
   if (!selectedTenant.value) return
-  contractEditorRecord.value = contract
+  if (contract) {
+    try {
+      const full = await workspace.loadContractOverview(contract.id)
+      if (selectedContract.value?.id !== contract.id || selectedTenant.value?.id !== full.tenantId) return
+      contractEditorRecord.value = full
+    } catch (error) {
+      ElMessage.error(errorMessage(error, '合同信息加载失败'))
+      return
+    }
+  } else {
+    contractEditorRecord.value = null
+  }
   contractEditorVisible.value = true
 }
 
@@ -589,7 +600,11 @@ async function saveContract(payload, source) {
     const result = await workspace.saveContract(payload, source)
     ElMessage.success(source?.id ? '合同已更新' : '合同已创建')
     await reloadDirectory()
-    const nextId = result?.id || source?.id
+    if (source?.id) {
+      await reloadSelectedContext()
+      return result
+    }
+    const nextId = result?.id
     const next = contracts.value.find(item => Number(item.id) === Number(nextId))
     if (next) await selectContract(next)
     else await workspace.loadTenantContext(selectedTenantId.value)

@@ -64,13 +64,14 @@ public class ContractRepository {
                    c.remark,
                    c.created_at,
                    c.updated_at,
-                   (SELECT GROUP_CONCAT(cr.room_id ORDER BY cr.id SEPARATOR ',')
+                   COALESCE((SELECT GROUP_CONCAT(cr.room_id ORDER BY cr.id SEPARATOR ',')
                       FROM contract_room cr
-                     WHERE cr.contract_id = c.id AND cr.deleted = 0) AS room_ids,
-                   (SELECT GROUP_CONCAT(r.room_no ORDER BY cr.id SEPARATOR ',')
+                     WHERE cr.contract_id = c.id AND cr.deleted = 0), CAST(c.room_id AS CHAR)) AS room_ids,
+                   COALESCE((SELECT GROUP_CONCAT(r.room_no ORDER BY cr.id SEPARATOR ',')
                       FROM contract_room cr
                       JOIN building_room r ON r.id = cr.room_id AND r.deleted = 0
-                     WHERE cr.contract_id = c.id AND cr.deleted = 0) AS room_names
+                     WHERE cr.contract_id = c.id AND cr.deleted = 0),
+                       (SELECT room_no FROM building_room WHERE id = c.room_id AND deleted = 0)) AS room_names
             FROM contract c
             JOIN tenant t ON t.id = c.tenant_id AND t.deleted = 0
             """;
@@ -284,6 +285,10 @@ public class ContractRepository {
     }
 
     public long update(ContractSnapshot current, ContractUpdateRequest request, Long operatorId) {
+        return update(current, request, operatorId, request.effectiveDate() == null ? request.startDate() : request.effectiveDate());
+    }
+
+    public long update(ContractSnapshot current, ContractUpdateRequest request, Long operatorId, LocalDate effectiveDate) {
         int nextRevision = current.currentRevisionNo() + 1;
         int updated;
         try {
@@ -301,7 +306,7 @@ public class ContractRepository {
                     request.roomIds().getFirst(),
                     request.startDate(),
                     request.endDate(),
-                    request.effectiveDate() == null ? request.startDate() : request.effectiveDate(),
+                    effectiveDate,
                     request.signedAt(),
                     currency(request.currency()),
                     zero(request.rentAmount()),
@@ -381,6 +386,27 @@ public class ContractRepository {
                 startDate, endDate, operatorId, current.id(), current.version()
         );
         requireOptimisticUpdate(updated);
+    }
+
+    public void requireUnassignedRooms(Long id) {
+        Boolean linked = jdbcTemplate.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM lease WHERE contract_id = ? AND deleted = 0 AND status <> 'CANCELLED')
+                    OR EXISTS(SELECT 1 FROM billing_plan WHERE contract_id = ? AND deleted = 0)
+                    OR EXISTS(SELECT 1 FROM bill WHERE contract_id = ? AND deleted = 0)
+                """, Boolean.class, id, id, id);
+        if (Boolean.TRUE.equals(linked)) throw new BusinessException(409, "合同已关联履约或财务记录，请通过合同变更办理换房");
+    }
+
+    public void addOverviewRevision(ContractSnapshot current, ContractUpdateRequest request, Long operatorId) {
+        addDateRevision(current, request.effectiveDate() == null ? request.startDate() : request.effectiveDate(),
+                "编辑合同概览", operatorId);
+        jdbcTemplate.update("""
+                UPDATE contract_revision SET
+                    rent_terms_snapshot = JSON_SET(COALESCE(rent_terms_snapshot, JSON_OBJECT()), '$.rentAmount', ?, '$.currency', ?),
+                    deposit_terms_snapshot = JSON_SET(COALESCE(deposit_terms_snapshot, JSON_OBJECT()), '$.depositAmount', ?, '$.currency', ?)
+                WHERE contract_id = ? AND revision_no = ?
+                """, request.rentAmount(), request.currency(), request.depositAmount(), request.currency(),
+                current.id(), current.currentRevisionNo() + 1);
     }
 
     public void addDateRevision(ContractSnapshot current, LocalDate effectiveFrom, String reason, Long operatorId) {
