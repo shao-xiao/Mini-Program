@@ -1,48 +1,10 @@
-# 德汇楼层建模总规范
+# 楼层建模任务索引
 
-每个楼层先交付一份可独立读取、可点选的二维空间底图。建筑几何、各专业几何、系统连接和业务台账分别维护，在同一楼宇、楼层、坐标和对象标识下联查。以下为后续制作与验收的契约，已有交付的实际覆盖范围见[案例](examples/README.md)。
-
-## 按任务开始
-
-| 任务 | 阅读顺序 | 交付物 |
-| --- | --- | --- |
-| A 新建二维底图 | [CAD 提取](cad-extraction.md) → [二维底图](01-floor-base-plan.md) → [底图技能](../../.agents/skills/dhic-floor-base-plan/SKILL.md) → 用目标层建筑 DWG、剖面作图 → [验收](05-model-verification.md) | 默认管理视图，原图另开；空间、底图、绑定、配准及提取报告 |
-| B 三维建筑 | 已验二维空间 → [三维装配](02-building-3d-model.md) → [装配细则](../building-model-assembly.md) → 已有 GLB 补图时用 [DWG 技能](../../.agents/skills/dhic-dwg-floor-assembly/SKILL.md) → 核本层建筑图、剖面与原型 → [验收](05-model-verification.md) | 复用房间 ID、包围体与坐标的楼层 GLB 和清单 |
-| C 五专业 | 已验二维底图 → 下表仅选本次专业 → [系统拓扑](04-system-topology.md) → 专业平面、系统图、设备表 → [验收](05-model-verification.md) | 可点选构件、已核连接和原理图锚点 |
-
-需要实例时只选最接近的一份：建筑空间与核心筒查 B2，装修补图查 B1，多专业系统证据查 3F。任务历史仅在追溯时读取。
-
-## 四种对象与资料归属
-
-| 对象 | 回答的问题 | 跨视图标识 |
-| --- | --- | --- |
-| 房间或公共空间 | 在哪一层、边界在哪里 | 空间 ID 供二维与三维共用，确认后关联真实 roomId |
-| 设备 | 现场是哪一台设备 | 实例 ID 关联设备档案，多个视图引用同一实例 |
-| 管线 | 哪两个端口通过哪段路径相连 | 线段 ID 关联几何、端口和证据 |
-| 系统 | 哪些设备协同、怎样运行 | 系统 ID 汇集成员、连接和已核控制关系 |
-
-GLB 承载可替换的几何与显示动画。楼层清单另存身份映射、二维轮廓和拓扑资源引用；同一套空间底图可在没有三维资源时进入。动态租户、合同、设备实时状态由有权业务数据源提供。
-
-## 六个入口与五个专业
-
-| 楼层视图 | 选择范围 |
+| 当前任务 | 需要打开的文件 |
 | --- | --- |
-| 平面图 | 建筑空间、房间和业务详情入口 |
-| 给排水 | 保留现有页签名称；[排水](03-mep-systems/drainage.md)独立选择。生活给水、冲洗水单列子系统。 |
-| 暖通 | [送排风、空调及防排烟设备](03-mep-systems/hvac.md) |
-| 强电 | [动力、照明及应急回路](03-mep-systems/electrical.md) |
-| 消防 | [消防水、报警、应急及防排烟联动](03-mep-systems/fire-protection.md) |
-| 弱电 | [综合布线与信息设施](03-mep-systems/weak-current.md) |
+| A · 从新 DWG 制作二维管理平面 | [CAD 提取及输出](cad-extraction.md) → [空间与房间字段](01-floor-base-plan.md) → [执行技能](../../.agents/skills/dhic-floor-base-plan/SKILL.md) → [二维验收](05-model-verification.md) |
+| B · 制作或更新三维建筑 | [三维装配](02-building-3d-model.md)、[回装细则](../building-model-assembly.md)；补入 DWG 时读[装配技能](../../.agents/skills/dhic-dwg-floor-assembly/SKILL.md) |
+| C · 深化一个专业系统 | 选[排水](03-mep-systems/drainage.md)、[暖通](03-mep-systems/hvac.md)、[强电](03-mep-systems/electrical.md)、[消防](03-mep-systems/fire-protection.md)或[弱电](03-mep-systems/weak-current.md)，再查[拓扑与原理](04-system-topology.md) |
+| 复测打开速度 | [图模加载验收](../../.agents/skills/dhic-model-loading/SKILL.md) |
 
-每个实物指定一个维护专业，其他专业登记引用及参与角色。例如消防页引用暖通已有的排烟风机；消防水负责消火栓和喷淋，给排水视图可引用其水侧关系。页签数量、具有独立三维资源的专业数量、接受过性能测量的场景数量分别记录。
-
-## 分阶段交付
-
-1. **空间底图**。B1、B2、3F 按层提交真实底图与房间匹配结果，验收已绑定、待核与公共空间的点选。
-2. **专业图层**。在本层坐标叠加设备与管线，点击查看参数、平面图和系统图；有依据的重点机房、干管和立管加载三维。
-3. **拓扑与原理**。验证端口、上下游、证据锚点、控制及反馈，使三维、原理图与详情可以互相定位。
-4. **整栋联查**。逐层验证跨层接口，业务台账和有来源、有时间戳的实测数据分别接入。
-
-阶段完成情况由各层的[验收记录](05-model-verification.md)判定。性能优化单独调用[加载验收技能](../../.agents/skills/dhic-model-loading/SKILL.md)。
-
-查旧资料时用[原 13 份文档去向表](document-migration.md)定位对应案例与替代规范。
+查实例时只选最接近的一层：[B1 装修补图](examples/b1.md)、[B2 核心筒](examples/b2.md)、[3F 专业证据](examples/3f.md)。历史文档见[迁移索引](document-migration.md)。

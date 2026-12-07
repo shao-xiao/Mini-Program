@@ -8,5 +8,16 @@
 4. **展开几何。** 对 INSERT 应用块基点、平移、旋转、缩放和嵌套变换，保留实例与子实体路径；镜像后复核环方向。展开 LINE、多段线及弧段，注明离散精度，裁切到选定图幅。避免同时计入块与展开件。
 5. **提取语义。** 读取 TEXT、MTEXT、尺寸与属性。保留原始文字、插入点、句柄。分别记录空间名称、图纸房号、图注面积和量测尺寸。专业图额外保留设备符号、端点与标注；按证据另建拓扑。
 6. **配准。** 保留 CAD 原坐标、单位换算、目标层米制原点、X/Z 朝向和独立检查点。复用旧原点前核对源件指纹。记录最大残差及适用范围；与旧清单一致和现场精度分别报告。
-7. **持久化。** extraction 保存结构化实体、图层映射、图源及图纸预览。model 的默认交付是 floor-base.json（米制建筑线面）、rooms.json（空间与边界）、room-mapping.json（业务绑定）、coordinate-registration.json（变换及核对结果），加可直接打开的管理视图。旧格式已承载对应数据时在报告中列出现有路径。
-8. **验收并更新。** verification/extraction-report.md 登记图幅、源件摘要、工具、实体数、漏读与待核、点击结果。更新源图时在新版目录重跑受影响部分，按稳定 ID 对照增删及几何变化，复核通过再切换入口。业务台账后来补齐时只更新映射和详情。
+
+## 固定输出（9F 当前文件协议）
+
+| 文件 | 顶层结构及字段 |
+| --- | --- |
+| extraction/cad-entities.json | 四元素数组，顺序为几何、文字、尺寸、原图单位代码。几何为 [ref, layer, [[x,z],…]]；文字为 [ref, layer, [x,z], text]；尺寸为 [ref, layer, [x,z], measurement]。x/z 为楼层米，尺寸保留原图单位，缺值用 null。 |
+| extraction/layers.json | 对象数组，每行有 layer、count、category；保留未知层原名。 |
+| model/floor-base.json | 对象含 level、units、sourceSHA256、entities。每个图元含 ref、layer、kind、points，points 为米制点列。 |
+| model/coordinate-registration.json | level、sourceSHA256、sourceUnits、targetUnits、originMM、transform、controlStatus。复核时附两套源件、控制点与未参与拟合的检查点、各轴误差和适用范围。 |
+| model/rooms.json、room-mapping.json | 按[空间字段](01-floor-base-plan.md)生成，空间几何与业务映射独立更新。 |
+| verification/extraction-report.md | 输入指纹、转换器、适用图幅、异常、原图预览、可复验结果与待核项。 |
+
+同版复算在副本执行；源件变化先核身份、比例与坐标，再切换入口。将实际使用的文件名列入报告，以便既有图包按原路径复建。
