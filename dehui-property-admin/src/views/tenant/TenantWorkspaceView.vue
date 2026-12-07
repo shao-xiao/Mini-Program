@@ -85,6 +85,7 @@
         @edit-tenant="openTenantEditor"
         @create-contract="openContractEditor()"
         @edit-contract="openContractEditor"
+        @edit-contract-dates="openContractDates"
         @upload-contract="openContractUpload"
         @preview-contract="previewElectronicContract"
         @submit-contract="confirmContractTransition($event, 'submit')"
@@ -136,6 +137,14 @@
       :saving="saving"
       :submit-handler="saveContract"
     />
+    <ContractDatesDialog
+      v-if="dateEditorContract"
+      v-model="dateEditorVisible"
+      :contract="dateEditorContract"
+      :submit-handler="workspace.saveContractDates"
+      @saved="onContractDatesSaved"
+      @reload="reloadSelectedContext"
+    />
     <ContractOccupancyDialog
       v-model="occupancyVisible"
       :mode="occupancyMode"
@@ -179,6 +188,7 @@ import { downloadBlob } from '../../utils/downloadBlob.js'
 import { hasPermission } from '../../utils/permission.js'
 import request from '../../utils/request.js'
 import ContactEditorDialog from './workspace/ContactEditorDialog.vue'
+import ContractDatesDialog from './workspace/ContractDatesDialog.vue'
 import ContractEditorDialog from './workspace/ContractEditorDialog.vue'
 import ContractOccupancyDialog from './workspace/ContractOccupancyDialog.vue'
 import TenantDirectoryPane from './workspace/TenantDirectoryPane.vue'
@@ -186,6 +196,7 @@ import TenantEditorDialog from './workspace/TenantEditorDialog.vue'
 import TenantWorkspaceDetails from './workspace/TenantWorkspaceDetails.vue'
 import {
   actionableLeaseForContract,
+  canCorrectContractDates,
   contractBelongsToTenant,
   contractsForTenant,
   mergeWorkspaceRouteQuery,
@@ -237,6 +248,8 @@ const contactEditorVisible = ref(false)
 const contactEditorRecord = ref(null)
 const contractEditorVisible = ref(false)
 const contractEditorRecord = ref(null)
+const dateEditorVisible = ref(false)
+const dateEditorContract = ref(null)
 const occupancyVisible = ref(false)
 const occupancyMode = ref('checkin')
 const contractFileInput = ref(null)
@@ -548,6 +561,29 @@ function openContractEditor(contract = null) {
   contractEditorVisible.value = true
 }
 
+function openContractDates(contract) {
+  if (!canUpdateContract || !canCorrectContractDates(contract) || contract.id !== selectedContract.value?.id) return
+  if (!Number.isInteger(contract.version)) {
+    ElMessage.error('缺少合同版本，请刷新档案后重试')
+    return
+  }
+  dateEditorContract.value = { ...contract }
+  dateEditorVisible.value = true
+}
+
+async function onContractDatesSaved(updated) {
+  if (selectedContract.value?.id !== updated.id) return
+  Object.assign(selectedContract.value, {
+    startDate: updated.startDate,
+    endDate: updated.endDate,
+    effectiveDate: updated.effectiveDate,
+    updatedAt: updated.updatedAt,
+    version: updated.version
+  })
+  ElMessage.success('合同起止日期已保存')
+  await reloadSelectedContext()
+}
+
 async function saveContract(payload, source) {
   try {
     const result = await workspace.saveContract(payload, source)
@@ -775,12 +811,17 @@ async function changeDirectoryPage(page) {
 }
 
 async function reloadSelectedContext() {
-  if (!selectedTenantId.value) return
-  await workspace.loadTenantContext(selectedTenantId.value)
-  if (selectedContractId.value) await workspace.loadContractContext(selectedTenantId.value, selectedContractId.value)
+  const tenantId = selectedTenantId.value
+  const contractId = selectedContractId.value
+  if (!tenantId) return
+  await workspace.loadTenantContext(tenantId)
+  if (tenantId !== selectedTenantId.value || contractId !== selectedContractId.value) return
+  if (contractId && selectedContract.value) await workspace.loadContractContext(tenantId, contractId)
 }
 
 function closeTransientPanels() {
+  dateEditorVisible.value = false
+  dateEditorContract.value = null
   customValueVisible.value = false
   customFieldManagerVisible.value = false
 }

@@ -314,6 +314,7 @@ public class BillingPlanRepository {
                 WHERE contract_record.id = ?
                   AND contract_record.tenant_id = ?
                   AND contract_record.deleted = 0
+                FOR SHARE OF contract_record
                 """;
         List<ContractLeaseBounds> rows = jdbcTemplate.query(
                 sql,
