@@ -17,7 +17,7 @@
         <div class="detail-actions">
           <template v-if="contract">
             <el-button :icon="Back" @click="$emit('back-to-contracts')">返回合同列表</el-button>
-            <el-button v-if="canUpdateContract && contract.status === 'DRAFT'" @click="$emit('edit-contract', contract)">编辑</el-button>
+            <el-button v-if="canUpdateContract && ['DRAFT', 'ACTIVE'].includes(contract.status)" type="primary" @click="$emit('edit-contract', contract)">编辑合同概览</el-button>
             <el-button v-if="canUpdateContract" @click="$emit('upload-contract', contract)">上传合同</el-button>
             <el-button :disabled="!hasContractFile" @click="$emit('preview-contract', contract)">查看附件</el-button>
             <el-button

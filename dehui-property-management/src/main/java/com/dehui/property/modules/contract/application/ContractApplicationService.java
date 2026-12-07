@@ -17,6 +17,7 @@ import com.dehui.property.modules.shared.infrastructure.DomainEventRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -108,6 +109,44 @@ public class ContractApplicationService {
         );
         ContractResponse updated = repository.find(id);
         record("Contract", id, "REVISE", current, updated, operatorId, "ContractRevised");
+        return updated;
+    }
+
+    public ContractResponse overview(Long id) {
+        return repository.find(id);
+    }
+
+    @Transactional
+    public ContractResponse updateOverview(Long id, ContractUpdateRequest request, Long operatorId) {
+        ContractSnapshot current = repository.lock(id);
+        if (current.status() != ContractStatus.DRAFT && current.status() != ContractStatus.ACTIVE) {
+            throw new BusinessException(409, "当前合同状态不允许编辑概览");
+        }
+        if (request.version() != current.version()) throw new BusinessException(409, "合同已更新，请重新打开编辑窗口");
+        ContractResponse before = repository.find(id);
+        if (!before.tenantId().equals(request.tenantId()) || !before.currency().equals(request.currency())) {
+            throw new BusinessException(400, "请保持合同的租户和币种");
+        }
+        if (request.rentAmount() == null || request.depositAmount() == null) {
+            throw new BusinessException(400, "请填写月租和押金");
+        }
+        validateDates(request.startDate(), request.endDate());
+        if (request.effectiveDate() != null && request.effectiveDate().isAfter(request.endDate())) {
+            throw new BusinessException(400, "生效日期不能晚于结束日期");
+        }
+        if (!request.startDate().equals(before.startDate()) || !request.endDate().equals(before.endDate())) {
+            repository.requirePeriodsInside(id, request.startDate(), request.endDate());
+        }
+        repository.ensureTenantAndRooms(request.tenantId(), request.roomIds());
+        boolean roomsChanged = !new HashSet<>(before.roomIds()).equals(new HashSet<>(request.roomIds()));
+        if (roomsChanged) {
+            repository.requireUnassignedRooms(id);
+            repository.replaceRooms(id, request.roomIds(), operatorId);
+        }
+        repository.update(current, request, operatorId, request.effectiveDate());
+        repository.addOverviewRevision(current, request, operatorId);
+        ContractResponse updated = repository.find(id);
+        record("Contract", id, "REVISE", before, updated, operatorId, "ContractRevised");
         return updated;
     }
 

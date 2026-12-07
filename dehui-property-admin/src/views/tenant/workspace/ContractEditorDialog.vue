@@ -1,14 +1,17 @@
 <template>
   <el-dialog
     :model-value="modelValue"
-    :title="contract?.id ? '编辑合同' : '新增合同'"
+    :title="contract?.id ? '编辑合同概览' : '新增合同'"
     width="min(760px, calc(100vw - 48px))"
     class="contract-editor-dialog"
     destroy-on-close
     @update:model-value="$emit('update:modelValue', $event)"
+    :close-on-click-modal="false"
+    :close-on-press-escape="!saving"
+    :show-close="!saving"
     @open="reset"
   >
-    <el-form ref="formRef" :model="form" :rules="rules" label-position="top">
+    <el-form :disabled="saving" ref="formRef" :model="form" :rules="rules" label-position="top">
       <div class="form-section-title">合同信息</div>
       <div class="form-grid">
         <el-form-item label="合同编号" prop="contractNo">
@@ -68,10 +71,10 @@
           <el-date-picker v-model="form.endDate" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
         </el-form-item>
         <el-form-item label="月租金额" prop="rentAmount">
-          <el-input-number v-model="form.rentAmount" :min="0" :precision="2" :step="100" style="width: 100%" />
+          <el-input-number v-model="form.rentAmount" :min="0" :max="9999999999.99" :precision="2" :step="100" style="width: 100%" />
         </el-form-item>
         <el-form-item label="押金" prop="depositAmount">
-          <el-input-number v-model="form.depositAmount" :min="0" :precision="2" :step="100" style="width: 100%" />
+          <el-input-number v-model="form.depositAmount" :min="0" :max="9999999999.99" :precision="2" :step="100" style="width: 100%" />
         </el-form-item>
       </div>
 
@@ -81,7 +84,7 @@
     </el-form>
 
     <template #footer>
-      <el-button @click="$emit('update:modelValue', false)">取消</el-button>
+      <el-button :disabled="saving" @click="$emit('update:modelValue', false)">取消</el-button>
       <el-button type="primary" :loading="saving" @click="submit">保存</el-button>
     </template>
   </el-dialog>
@@ -106,6 +109,7 @@ const formRef = ref(null)
 const form = reactive(defaultForm())
 
 const rules = {
+  contractNo: [{ validator: (_rule, value, done) => done(form.id && !value ? new Error('请输入合同编号') : undefined), trigger: 'blur' }],
   roomIds: [{ type: 'array', required: true, min: 1, message: '请至少选择一个房间', trigger: 'change' }],
   startDate: [{ required: true, message: '请选择开始日期', trigger: 'change' }],
   endDate: [
@@ -161,7 +165,7 @@ async function reset() {
     roomIds,
     startDate: props.contract.startDate || '',
     endDate: props.contract.endDate || '',
-    effectiveDate: props.contract.effectiveDate || props.contract.startDate || '',
+    effectiveDate: props.contract.effectiveDate || '',
     signedAt: normalizeDateTime(props.contract.signedAt),
     rentAmount: Number(props.contract.rentAmount || 0),
     depositAmount: Number(props.contract.depositAmount || 0),
@@ -190,16 +194,16 @@ function reconcileRooms() {
 }
 
 async function submit() {
-  await formRef.value?.validate()
+  if (props.saving || !await formRef.value?.validate().catch(() => false)) return
   const payload = {
     contractNo: form.contractNo || undefined,
     tenantId: Number(props.tenant?.id),
     roomIds: form.roomIds.map(Number),
     startDate: form.startDate,
     endDate: form.endDate,
-    effectiveDate: form.effectiveDate || form.startDate,
+    effectiveDate: form.effectiveDate || (form.id ? null : form.startDate),
     signedAt: form.signedAt || undefined,
-    currency: 'CNY',
+    currency: props.contract?.currency || 'CNY',
     rentAmount: Number(form.rentAmount || 0),
     depositAmount: Number(form.depositAmount || 0),
     remark: form.remark || undefined

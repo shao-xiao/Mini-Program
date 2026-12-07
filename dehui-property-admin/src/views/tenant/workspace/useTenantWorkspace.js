@@ -219,12 +219,19 @@ export function useTenantWorkspace() {
         : Promise.resolve([]),
       hasPermission('contract:view')
         ? request.get(`/contracts/${contractId}/history`, { silent: true })
-        : Promise.resolve([])
+        : Promise.resolve([]),
+      hasPermission('contract:view')
+        ? request.get(`/contracts/${contractId}/overview`, { silent: true })
+        : Promise.resolve(null)
     ]
 
     try {
-      const [billResult, historyResult] = await Promise.allSettled(tasks)
+      const [billResult, historyResult, overviewResult] = await Promise.allSettled(tasks)
       if (!detailGuard.isCurrent(requestId)) return
+      if (overviewResult.status === 'fulfilled' && overviewResult.value?.tenantId === Number(tenantId)) {
+        const record = contracts.value.find(item => item.id === Number(contractId))
+        if (record) Object.assign(record, normalizeContractRecord(overviewResult.value))
+      }
       bills.value = billResult.status === 'fulfilled' ? readPage(billResult.value).records : []
       history.value = historyResult.status === 'fulfilled'
         ? readPage(historyResult.value).records.map((item, index) => ({
@@ -232,7 +239,7 @@ export function useTenantWorkspace() {
           rowKey: `${item.sourceType || 'history'}:${item.sourceId || index}:${item.occurredAt || index}`
         }))
         : []
-      detailError.value = [billResult, historyResult]
+      detailError.value = [billResult, historyResult, overviewResult]
         .filter(result => result.status === 'rejected')
         .map(result => requestError(result.reason))
         .join('；')
@@ -290,7 +297,7 @@ export function useTenantWorkspace() {
 
   async function saveContract(payload, source) {
     return runSaving(() => source?.id
-      ? request.put(`/contracts/${source.id}`, payload)
+      ? request.put(`/contracts/${source.id}/overview`, payload)
       : request.post('/contracts', payload))
   }
 
@@ -383,6 +390,7 @@ export function useTenantWorkspace() {
     setEmergencyContact,
     loadServiceManagers,
     saveContract,
+    loadContractOverview: id => request.get(`/contracts/${id}/overview`, { silent: true }),
     saveContractDates,
     transitionContract,
     checkInContract,
