@@ -1,5 +1,7 @@
 # 楼层建模任务索引
 
+二维、三维和专业视图共同读取[全楼视觉规范](03-visual-style-standard.md)，再选择本次任务。
+
 | 当前任务 | 需要打开的文件 |
 | --- | --- |
 | A · 从新 DWG 制作二维管理平面 | [CAD 提取及输出](cad-extraction.md) → [空间与房间字段](01-floor-base-plan.md) → [执行技能](../../.agents/skills/dhic-floor-base-plan/SKILL.md) → [二维验收](05-model-verification.md) |

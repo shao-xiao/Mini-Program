@@ -1,5 +1,7 @@
 # 二维空间与业务房间字段
 
+房间填充、墙线、标签和点选反馈按[统一二维视觉规则](03-visual-style-standard.md#二维底图)绘制。
+
 | 文件 | 字段与约束 |
 | --- | --- |
 | rooms.json | 数组。spaceId 在楼层内唯一；name 为图纸名称，anchor 为本层米制 [x,z]，sourceHandles 与 annotations 保留图元路径及原始标注，areas 是图注平方米数值数组，冲突数值并列。 |

@@ -8,4 +8,4 @@
 
 **验收。** 分别检查水路追踪、报警符号定位、控制关系与反馈证据。3F 演示不能证明现场联动，详见[楼层案例](../examples/3f.md)。
 
-数据形状见[系统拓扑](../04-system-topology.md)，交付按[验证表](../05-model-verification.md)分别记录位置、连接与逻辑。
+图例、设备和线路采用[全楼统一专业色](../03-visual-style-standard.md#五大专业颜色映射)。数据形状见[系统拓扑](../04-system-topology.md)，交付按[验证表](../05-model-verification.md)分别记录位置、连接与逻辑。
