@@ -1,3 +1,7 @@
+## 2026-12-07 楼层建模规范入口
+
+[楼层建模总规范](docs/building-model/00-modeling-overview.md)统一二维空间、三维装配与五专业拓扑的读取顺序；首期按楼层验收可点选的二维底图。文档调整及核验范围见[任务记录](task-history/2026-12-07-floor-modeling-standards.md)。
+
 ## 2026-12-07 合同概览整块编辑
 
 租户合同详情可直接编辑编号、空间、日期、金额和备注，概览读取完整档案并支持保存后回显。见[接口、权限与验收记录](task-history/2026-12-07-contract-overview.md)。
