@@ -1,5 +1,9 @@
 package com.dehui.property.modules.building.controller;
 
+import static com.dehui.property.modules.contract.infrastructure.repository.ContractRoomSql.CURRENT_CONTRACT;
+import static com.dehui.property.modules.contract.infrastructure.repository.ContractRoomSql.FUTURE_CONTRACT;
+import static com.dehui.property.modules.contract.infrastructure.repository.ContractRoomSql.ROOM_LINKS;
+
 import com.dehui.property.common.ApiResponse;
 import com.dehui.property.common.BusinessException;
 import com.dehui.property.common.JdbcPagination;
@@ -67,6 +71,69 @@ public class BuildingController {
             WHERE id = ? AND deleted = 0
             """;
 
+    private static final String ROOM_STATUS = """
+            CASE
+                WHEN COALESCE(lease_occupancy.is_occupied, 0) = 1 THEN 'RENTED'
+                WHEN r.rent_status IN ('VACANT', 'AVAILABLE')
+                     AND COALESCE(contract_stage.has_current_contract_without_lease, 0) = 1 THEN 'RENTED'
+                ELSE r.rent_status
+            END
+            """.strip().replaceAll("\n\s*", " ");
+
+    private static final String ROOM_FROM = """
+            FROM building_room r
+            LEFT JOIN building b ON b.id = r.building_id
+            LEFT JOIN building_floor f ON f.id = r.floor_id
+            LEFT JOIN (
+                SELECT lr.room_id, 1 AS is_occupied
+                FROM lease_room lr
+                JOIN lease l ON l.id = lr.lease_id AND l.deleted = 0
+                WHERE lr.deleted = 0 AND lr.status = 'ACTIVE' AND lr.occupancy_end_at IS NULL
+                GROUP BY lr.room_id
+            ) lease_occupancy ON lease_occupancy.room_id = r.id
+            LEFT JOIN (
+                SELECT room_link.room_id,
+                       CASE
+                           WHEN MAX(CASE WHEN %1$s THEN 1 ELSE 0 END) = 1 THEN 'ACTIVE_CURRENT'
+                           WHEN MAX(CASE WHEN %2$s THEN 1 ELSE 0 END) = 1 THEN 'ACTIVE_FUTURE'
+                           WHEN MAX(CASE WHEN contract_record.status = 'SUSPENDED' THEN 1 ELSE 0 END) = 1
+                               THEN 'SUSPENDED'
+                           WHEN MAX(CASE WHEN contract_record.status IN ('PENDING_APPROVAL', 'PENDING')
+                                         THEN 1 ELSE 0 END) = 1 THEN 'PENDING_APPROVAL'
+                           WHEN MAX(CASE WHEN contract_record.status = 'DRAFT' THEN 1 ELSE 0 END) = 1 THEN 'DRAFT'
+                           ELSE 'NONE'
+                       END AS contract_stage,
+                       MAX(CASE WHEN %1$s AND NOT EXISTS (
+                           SELECT 1 FROM lease_room lr
+                           JOIN lease l ON l.id = lr.lease_id AND l.deleted = 0
+                           WHERE lr.room_id = room_link.room_id AND l.contract_id = contract_record.id
+                             AND lr.deleted = 0
+                       ) THEN 1 ELSE 0 END) AS has_current_contract_without_lease
+                FROM (%3$s) room_link
+                JOIN contract contract_record ON contract_record.id = room_link.contract_id
+                                             AND contract_record.deleted = 0
+                GROUP BY room_link.room_id
+            ) contract_stage ON contract_stage.room_id = r.id
+            WHERE r.deleted = 0
+            """.formatted(CURRENT_CONTRACT, FUTURE_CONTRACT, ROOM_LINKS);
+
+    private static final String ROOM_SELECT = """
+            SELECT r.id,
+                   r.code AS roomCode,
+                   r.building_id AS buildingId,
+                   b.name AS buildingName,
+                   r.floor_id AS floorId,
+                   f.name AS floorName,
+                   r.room_no AS roomNumber,
+                   r.room_no AS roomName,
+                   r.area,
+                   r.property_fee_area AS propertyFeeArea,
+                   r.usage_type AS roomType,
+                   %s AS status,
+                   COALESCE(contract_stage.contract_stage, 'NONE') AS contractStage,
+                   r.remark AS description
+            """.formatted(ROOM_STATUS);
+
     private static final Map<String, String> ROOM_ORDERABLE_FIELDS = Map.ofEntries(
             Map.entry("roomCode", "r.code"),
             Map.entry("buildingName", "b.name"),
@@ -76,7 +143,7 @@ public class BuildingController {
             Map.entry("area", "r.area"),
             Map.entry("propertyFeeArea", "r.property_fee_area"),
             Map.entry("roomType", "r.usage_type"),
-            Map.entry("status", "r.rent_status")
+            Map.entry("status", ROOM_STATUS)
     );
 
     private final JdbcTemplate jdbcTemplate;
@@ -285,81 +352,8 @@ public class BuildingController {
             @RequestParam(required = false) String groupBy,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer pageSize) {
-        StringBuilder sql = new StringBuilder("""
-                SELECT r.id,
-                       r.code AS roomCode,
-                       r.building_id AS buildingId,
-                       b.name AS buildingName,
-                       r.floor_id AS floorId,
-                       f.name AS floorName,
-                       r.room_no AS roomNumber,
-                       r.room_no AS roomName,
-                       r.area,
-                       r.property_fee_area AS propertyFeeArea,
-                       r.usage_type AS roomType,
-                       r.rent_status AS status,
-                       COALESCE(contract_stage.contract_stage, 'NONE') AS contractStage,
-                       r.remark AS description
-                FROM building_room r
-                LEFT JOIN building b ON b.id = r.building_id
-                LEFT JOIN building_floor f ON f.id = r.floor_id
-                LEFT JOIN (
-                    SELECT contract_link.room_id,
-                           CASE
-                               WHEN MAX(CASE
-                                   WHEN contract_link.status = 'ACTIVE'
-                                    AND CURRENT_DATE BETWEEN COALESCE(contract_link.effective_date, contract_link.start_date)
-                                                             AND contract_link.end_date
-                                   THEN 1 ELSE 0
-                               END) = 1 THEN 'ACTIVE_CURRENT'
-                               WHEN MAX(CASE
-                                   WHEN contract_link.status = 'ACTIVE'
-                                    AND CURRENT_DATE < COALESCE(contract_link.effective_date, contract_link.start_date)
-                                   THEN 1 ELSE 0
-                               END) = 1 THEN 'ACTIVE_FUTURE'
-                               WHEN MAX(CASE WHEN contract_link.status = 'SUSPENDED' THEN 1 ELSE 0 END) = 1
-                                   THEN 'SUSPENDED'
-                               WHEN MAX(CASE
-                                   WHEN contract_link.status IN ('PENDING_APPROVAL', 'PENDING') THEN 1 ELSE 0
-                               END) = 1 THEN 'PENDING_APPROVAL'
-                               WHEN MAX(CASE WHEN contract_link.status = 'DRAFT' THEN 1 ELSE 0 END) = 1
-                                   THEN 'DRAFT'
-                               ELSE 'NONE'
-                           END AS contract_stage
-                    FROM (
-                        SELECT cr.room_id,
-                               c.status,
-                               c.start_date,
-                               c.end_date,
-                               c.effective_date
-                        FROM contract_room cr
-                        JOIN contract c ON c.id = cr.contract_id AND c.deleted = 0
-                        WHERE cr.deleted = 0
-
-                        UNION ALL
-
-                        SELECT c.room_id,
-                               c.status,
-                               c.start_date,
-                               c.end_date,
-                               c.effective_date
-                        FROM contract c
-                        LEFT JOIN contract_room cr
-                          ON cr.contract_id = c.id
-                         AND cr.deleted = 0
-                        WHERE c.deleted = 0
-                          AND c.room_id IS NOT NULL
-                          AND cr.id IS NULL
-                    ) contract_link
-                    GROUP BY contract_link.room_id
-                ) contract_stage ON contract_stage.room_id = r.id
-                WHERE r.deleted = 0
-                """);
-        StringBuilder countSql = new StringBuilder("""
-                SELECT COUNT(*)
-                FROM building_room r
-                WHERE r.deleted = 0
-                """);
+        StringBuilder sql = new StringBuilder(ROOM_SELECT).append(ROOM_FROM);
+        StringBuilder countSql = new StringBuilder("SELECT COUNT(*) ").append(ROOM_FROM);
         List<Object> args = new java.util.ArrayList<>();
         if (buildingId != null) {
             sql.append(" AND r.building_id = ?");
@@ -372,8 +366,8 @@ public class BuildingController {
             args.add(floorId);
         }
         if (status != null && !status.isBlank()) {
-            sql.append(" AND r.rent_status = ?");
-            countSql.append(" AND r.rent_status = ?");
+            sql.append(" AND ").append(ROOM_STATUS).append(" = ?");
+            countSql.append(" AND ").append(ROOM_STATUS).append(" = ?");
             args.add(status);
         }
         CompiledQuery customQuery = compileRoomCustomQuery(customFilters, groupBy, sorts);
@@ -595,24 +589,7 @@ public class BuildingController {
 
     private List<Map<String, Object>> queryRoomList(Long buildingId, Long floorId) {
         return jdbcTemplate.queryForList(
-                """
-                SELECT r.id,
-                       r.code AS roomCode,
-                       r.building_id AS buildingId,
-                       b.name AS buildingName,
-                       r.floor_id AS floorId,
-                       f.name AS floorName,
-                       r.room_no AS roomNumber,
-                       r.room_no AS roomName,
-                       r.area,
-                       r.property_fee_area AS propertyFeeArea,
-                       r.usage_type AS roomType,
-                       r.rent_status AS status,
-                       r.remark AS description
-                FROM building_room r
-                LEFT JOIN building b ON b.id = r.building_id
-                LEFT JOIN building_floor f ON f.id = r.floor_id
-                WHERE r.deleted = 0
+                ROOM_SELECT + ROOM_FROM + """
                   AND r.building_id = ?
                   AND r.floor_id = ?
                 ORDER BY r.room_no ASC, r.id ASC

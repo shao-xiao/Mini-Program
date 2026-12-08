@@ -89,7 +89,8 @@ class TenantArchiveServiceSqlTest {
 
         assertTrue(recordSql.get().contains(
                 "contract_record.status = 'ACTIVE' "
-                        + "AND contract_record.start_date <= CURRENT_DATE "
+                        + "AND GREATEST(contract_record.start_date, COALESCE(contract_record.effective_date, contract_record.start_date)) "
+                        + "<= CURRENT_DATE "
                         + "AND contract_record.end_date >= CURRENT_DATE"
         ));
     }

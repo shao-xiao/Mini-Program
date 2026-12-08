@@ -1,5 +1,8 @@
 package com.dehui.property.modules.tenant.application;
 
+import static com.dehui.property.modules.contract.infrastructure.repository.ContractRoomSql.CURRENT_CONTRACT;
+import static com.dehui.property.modules.contract.infrastructure.repository.ContractRoomSql.ROOM_LINKS;
+
 import com.dehui.property.common.BusinessException;
 import com.dehui.property.common.JdbcPagination;
 import com.dehui.property.common.PageResponse;
@@ -35,12 +38,6 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class TenantArchiveService {
-
-    private static final String ACTIVE_CONTRACT = """
-            contract_record.status = 'ACTIVE'
-            AND contract_record.start_date <= CURRENT_DATE
-            AND contract_record.end_date >= CURRENT_DATE
-            """;
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -103,27 +100,17 @@ public class TenantArchiveService {
                            COUNT(DISTINCT contract_record.id) AS active_contract_count,
                            COUNT(DISTINCT room_record.id) AS room_count
                     FROM contract contract_record
-                    LEFT JOIN (
-                        SELECT contract_id, room_id
-                        FROM contract_room
-                        WHERE deleted = 0
-                        UNION
-                        SELECT id AS contract_id, room_id
-                        FROM contract
-                        WHERE deleted = 0
-                    ) room_link
+                    LEFT JOIN (%s) room_link
                       ON room_link.contract_id = contract_record.id
                     LEFT JOIN building_room room_record
                       ON room_record.id = room_link.room_id
                      AND room_record.deleted = 0
                     WHERE contract_record.deleted = 0
-                      AND contract_record.status = 'ACTIVE'
-                      AND contract_record.start_date <= CURRENT_DATE
-                      AND contract_record.end_date >= CURRENT_DATE
+                      AND %s
                     GROUP BY contract_record.tenant_id
                 ) contract_summary
                   ON contract_summary.tenant_id = tenant_record.id
-                """ + where + "\n" + """
+                """.formatted(ROOM_LINKS, CURRENT_CONTRACT) + where + "\n" + """
                 ORDER BY tenant_record.updated_at DESC, tenant_record.id DESC
                 """,
                 "SELECT COUNT(*) FROM tenant tenant_record" + where,
@@ -205,12 +192,10 @@ public class TenantArchiveService {
                     SELECT COUNT(*) AS active_contract_count,
                            MIN(start_date) AS lease_start_date,
                            MAX(end_date) AS lease_end_date
-                    FROM contract
+                    FROM contract contract_record
                     WHERE tenant_id = ?
                       AND deleted = 0
-                      AND status = 'ACTIVE'
-                      AND start_date <= CURRENT_DATE
-                      AND end_date >= CURRENT_DATE
+                      AND %s
                 ) contract_summary
                 LEFT JOIN (
                     SELECT DISTINCT room_record.id AS room_id,
@@ -220,11 +205,7 @@ public class TenantArchiveService {
                            room_record.room_no,
                            COALESCE(room_record.property_fee_area, room_record.area, 0) AS area
                     FROM contract contract_record
-                    INNER JOIN (
-                        SELECT contract_id, room_id FROM contract_room WHERE deleted = 0
-                        UNION
-                        SELECT id AS contract_id, room_id FROM contract WHERE deleted = 0
-                    ) room_link ON room_link.contract_id = contract_record.id
+                    INNER JOIN (%s) room_link ON room_link.contract_id = contract_record.id
                     INNER JOIN building_room room_record
                       ON room_record.id = room_link.room_id
                      AND room_record.deleted = 0
@@ -236,14 +217,12 @@ public class TenantArchiveService {
                      AND floor_record.deleted = 0
                     WHERE contract_record.tenant_id = ?
                       AND contract_record.deleted = 0
-                      AND contract_record.status = 'ACTIVE'
-                      AND contract_record.start_date <= CURRENT_DATE
-                      AND contract_record.end_date >= CURRENT_DATE
+                      AND %s
                 ) room_summary ON 1 = 1
                 GROUP BY contract_summary.active_contract_count,
                          contract_summary.lease_start_date,
                          contract_summary.lease_end_date
-                """,
+                """.formatted(CURRENT_CONTRACT, ROOM_LINKS, CURRENT_CONTRACT),
                 tenantId,
                 tenantId
         );
@@ -381,31 +360,21 @@ public class TenantArchiveService {
                 FROM (
                     SELECT DISTINCT contract_record.id, room_link.room_id
                     FROM contract contract_record
-                    INNER JOIN (
-                        SELECT contract_id, room_id FROM contract_room WHERE deleted = 0
-                        UNION
-                        SELECT id AS contract_id, room_id FROM contract WHERE deleted = 0
-                    ) room_link ON room_link.contract_id = contract_record.id
+                    INNER JOIN (%s) room_link ON room_link.contract_id = contract_record.id
                     WHERE contract_record.tenant_id = ?
                       AND contract_record.deleted = 0
-                      AND contract_record.status = 'ACTIVE'
-                      AND contract_record.start_date <= CURRENT_DATE
-                      AND contract_record.end_date >= CURRENT_DATE
+                      AND %s
                 ) current_room
-                """, tenantId);
+                """.formatted(ROOM_LINKS, CURRENT_CONTRACT), tenantId);
         long allRooms = count("""
                 SELECT COUNT(*)
                 FROM (
                     SELECT DISTINCT contract_record.id, room_link.room_id
                     FROM contract contract_record
-                    INNER JOIN (
-                        SELECT contract_id, room_id FROM contract_room WHERE deleted = 0
-                        UNION
-                        SELECT id AS contract_id, room_id FROM contract WHERE deleted = 0
-                    ) room_link ON room_link.contract_id = contract_record.id
+                    INNER JOIN (%s) room_link ON room_link.contract_id = contract_record.id
                     WHERE contract_record.tenant_id = ? AND contract_record.deleted = 0
                 ) all_room
-                """, tenantId);
+                """.formatted(ROOM_LINKS), tenantId);
         long currentParking = count("""
                 SELECT COUNT(*) FROM parking_assignment
                 WHERE tenant_id = ? AND deleted = 0
@@ -462,16 +431,12 @@ public class TenantArchiveService {
                 INNER JOIN tenant tenant_record
                   ON tenant_record.id = contract_record.tenant_id
                  AND tenant_record.deleted = 0
-                LEFT JOIN (
-                    SELECT contract_id, room_id FROM contract_room WHERE deleted = 0
-                    UNION
-                    SELECT id AS contract_id, room_id FROM contract WHERE deleted = 0
-                ) room_link
+                LEFT JOIN (%s) room_link
                   ON room_link.contract_id = contract_record.id
                 LEFT JOIN building_room room_record
                   ON room_record.id = room_link.room_id
                  AND room_record.deleted = 0
-                """ + where + "\n" + """
+                """.formatted(ROOM_LINKS) + where + "\n" + """
                 GROUP BY contract_record.id
                 ORDER BY contract_record.start_date DESC, contract_record.updated_at DESC, contract_record.id DESC
                 """,
@@ -715,16 +680,15 @@ public class TenantArchiveService {
                            WHERE lease_status.contract_id = contract_record.id
                              AND lease_room_status.room_id = room_record.id
                              AND lease_room_status.deleted = 0
-                           ORDER BY lease_status.updated_at DESC, lease_status.id DESC
+                           ORDER BY (lease_room_status.status = 'ACTIVE'
+                                     AND lease_room_status.occupancy_end_at IS NULL) DESC,
+                                    lease_status.updated_at DESC, lease_status.id DESC
                            LIMIT 1
-                       ), room_record.rent_status) AS occupancy_status,
-                       CASE WHEN %s THEN 1 ELSE 0 END AS is_current
+                       ), CASE WHEN %1$s AND room_record.rent_status IN ('VACANT', 'AVAILABLE')
+                               THEN 'RENTED' ELSE room_record.rent_status END) AS occupancy_status,
+                       CASE WHEN %1$s THEN 1 ELSE 0 END AS is_current
                 FROM contract contract_record
-                INNER JOIN (
-                    SELECT contract_id, room_id FROM contract_room WHERE deleted = 0
-                    UNION
-                    SELECT id AS contract_id, room_id FROM contract WHERE deleted = 0
-                ) room_link
+                INNER JOIN (%2$s) room_link
                   ON room_link.contract_id = contract_record.id
                 INNER JOIN building_room room_record
                   ON room_record.id = room_link.room_id
@@ -735,7 +699,7 @@ public class TenantArchiveService {
                 LEFT JOIN building_floor floor_record
                   ON floor_record.id = room_record.floor_id
                  AND floor_record.deleted = 0
-                """.formatted(ACTIVE_CONTRACT) + where + "\n" + """
+                """.formatted(CURRENT_CONTRACT, ROOM_LINKS) + where + "\n" + """
                 ORDER BY is_current DESC, contract_record.start_date DESC, building_record.name, floor_record.name, room_record.room_no
                 """;
         return JdbcPagination.query(
@@ -744,13 +708,11 @@ public class TenantArchiveService {
                 """
                 SELECT COUNT(*)
                 FROM contract contract_record
-                INNER JOIN (
-                    SELECT contract_id, room_id FROM contract_room WHERE deleted = 0
-                    UNION
-                    SELECT id AS contract_id, room_id FROM contract WHERE deleted = 0
-                ) room_link
+                INNER JOIN (%s) room_link
                   ON room_link.contract_id = contract_record.id
-                """ + where,
+                INNER JOIN building_room room_record
+                  ON room_record.id = room_link.room_id AND room_record.deleted = 0
+                """.formatted(ROOM_LINKS) + where,
                 args,
                 page,
                 pageSize,
@@ -903,9 +865,10 @@ public class TenantArchiveService {
     private void appendContractStatus(StringBuilder where, List<Object> args, String status) {
         if (status == null || status.isBlank() || "ALL".equalsIgnoreCase(status)) return;
         switch (status.trim().toUpperCase(Locale.ROOT)) {
-            case "CURRENT" -> where.append(" AND contract_record.status = 'ACTIVE' AND contract_record.start_date <= CURRENT_DATE AND contract_record.end_date >= CURRENT_DATE");
+            case "CURRENT" -> where.append(" AND ").append(CURRENT_CONTRACT);
             case "HISTORY" -> where.append(" AND (contract_record.status IN ('TERMINATED', 'CANCELLED', 'EXPIRED') OR contract_record.end_date < CURRENT_DATE)");
-            case "EXPIRING" -> where.append(" AND contract_record.status = 'ACTIVE' AND contract_record.end_date BETWEEN CURRENT_DATE AND DATE_ADD(CURRENT_DATE, INTERVAL 90 DAY)");
+            case "EXPIRING" -> where.append(" AND ").append(CURRENT_CONTRACT)
+                    .append(" AND contract_record.end_date <= DATE_ADD(CURRENT_DATE, INTERVAL 90 DAY)");
             default -> {
                 where.append(" AND contract_record.status = ?");
                 args.add(status.trim().toUpperCase(Locale.ROOT));
@@ -916,9 +879,9 @@ public class TenantArchiveService {
     private void appendCurrentContractFilter(StringBuilder where, Boolean current) {
         if (current == null) return;
         if (current) {
-            where.append(" AND ").append(ACTIVE_CONTRACT);
+            where.append(" AND ").append(CURRENT_CONTRACT);
         } else {
-            where.append(" AND NOT (").append(ACTIVE_CONTRACT).append(")");
+            where.append(" AND NOT (").append(CURRENT_CONTRACT).append(")");
         }
     }
 

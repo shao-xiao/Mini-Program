@@ -53,11 +53,15 @@ class BuildingControllerPaginationTest {
                 eq(10),
                 eq(10)
         );
-        assertTrue(sqlCaptor.getValue().contains("r.rent_status AS status"));
+        assertTrue(sqlCaptor.getValue().contains("ELSE r.rent_status END AS status"));
         assertTrue(sqlCaptor.getValue().contains("AS contractStage"));
         assertTrue(sqlCaptor.getValue().contains(
-                "AND r.building_id = ? AND r.floor_id = ? AND r.rent_status = ?"
+                "AND r.building_id = ? AND r.floor_id = ? AND CASE"
         ));
+        assertTrue(sqlCaptor.getValue().contains("ELSE r.rent_status END = ?"));
+        ArgumentCaptor<String> countSqlCaptor = ArgumentCaptor.forClass(String.class);
+        verify(jdbcTemplate).queryForObject(countSqlCaptor.capture(), eq(Long.class), eq(1L), eq(2L), eq("VACANT"));
+        assertTrue(countSqlCaptor.getValue().contains("ELSE r.rent_status END = ?"));
         assertTrue(sqlCaptor.getValue().contains("ORDER BY r.room_no ASC, r.id ASC LIMIT ? OFFSET ?"));
     }
 
@@ -88,13 +92,14 @@ class BuildingControllerPaginationTest {
                 eq(0)
         );
         assertEquals(true, sqlCaptor.getValue().contains(
-                "ORDER BY f.name ASC, r.rent_status DESC, r.area DESC, r.id DESC"
+                "ORDER BY f.name ASC, CASE"
         ));
+        assertTrue(sqlCaptor.getValue().contains("ELSE r.rent_status END DESC, r.area DESC, r.id DESC"));
         assertEquals(false, sqlCaptor.getValue().contains("unknown"));
     }
 
     @Test
-    void roomsExposeContractStageWithoutChangingOccupancyStatus() {
+    void roomsUseCurrentContractsAsFallbackWithoutOverridingRecordedLeaseLifecycle() {
         JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
         when(jdbcTemplate.queryForObject(anyString(), eq(Long.class), any(Object[].class))).thenReturn(1L);
         when(jdbcTemplate.query(anyString(), any(RowMapper.class), any(Object[].class))).thenReturn(List.of(
@@ -113,13 +118,15 @@ class BuildingControllerPaginationTest {
                 eq(0)
         );
         String sql = sqlCaptor.getValue();
-        assertTrue(sql.contains("r.rent_status AS status"));
+        assertTrue(sql.contains("ELSE r.rent_status END AS status"));
+        assertTrue(sql.contains("has_current_contract_without_lease"));
+        assertTrue(sql.contains("l.contract_id = contract_record.id"));
         assertTrue(sql.contains("AS contractStage"));
-        assertTrue(sql.contains("contract_link.status = 'DRAFT'"));
+        assertTrue(sql.contains("contract_record.status = 'DRAFT'"));
         assertTrue(sql.contains("'PENDING_APPROVAL'"));
-        assertTrue(sql.contains("contract_link.status = 'ACTIVE'"));
-        assertTrue(sql.contains("c.room_id IS NOT NULL"));
-        assertTrue(sql.contains("cr.id IS NULL"));
+        assertTrue(sql.contains("contract_record.status = 'ACTIVE'"));
+        assertTrue(sql.contains("legacy.room_id IS NOT NULL"));
+        assertTrue(sql.contains("linked.contract_id = legacy.id AND linked.deleted = 0"));
     }
 
     @Test
