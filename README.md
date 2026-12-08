@@ -2,17 +2,13 @@
 
 本仓库是德汇创新中心物业管理系统的统一代码仓库，包含后台管理前端、Spring Boot 后端、微信小程序前端三部分。
 
-GitHub 仓库地址：
+## 网站架构与参考案例
 
-```text
-https://github.com/shao-xiao/Mini-Program
-```
+- [物业管理网站架构](docs/website-architecture.md)说明后台、小程序、服务端、权限和文件服务的分工，以及各模块之间的数据流转。
+- [物业业务参考案例](docs/reference-scenarios.md)使用虚构记录演示合同房态、月度能耗、账单和运营待办。
+- [项目变更记录](CHANGELOG.md)和[小程序计划](MINIPROGRAM_PLAN.md)提供工程背景与移动端范围。
 
-当前主分支：
-
-```text
-main
-```
+仓库默认分支为 `main`。
 
 ## 1. dehui_ 工作区路径标准
 
