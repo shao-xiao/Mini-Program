@@ -1,3 +1,4 @@
 {
-  "navigationBarTitleText": "能耗查询"
+  "navigationBarTitleText": "企业能耗",
+  "enablePullDownRefresh": true
 }

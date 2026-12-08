@@ -1,0 +1,153 @@
+/* Let the renderer measure the usable iframe, including changes to its toolbars. */
+@media (min-width: 801px) {
+  body.embedded main:has(> #body) {
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-sizing: border-box;
+  }
+  body.embedded main:has(> #body) > :is(#tabs, .top, .dh-view-modes) {
+    flex: none;
+    min-height: 0;
+    padding-block: 2px;
+  }
+  body.embedded main > #body {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+  body.embedded #body > :is(.stage, #stage, aside) {
+    height: 100%;
+    max-height: 100%;
+    min-height: 0;
+    box-sizing: border-box;
+  }
+  body.embedded:has(> .b1main) {
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+  body.embedded > .b1main { flex: 1; min-height: 0; overflow: auto; }
+  body.embedded .b1main #stage { flex: 1; height: auto; min-height: 0; }
+}
+
+/* Keep the discipline, view and drawing controls together on a wide screen. */
+@media (min-width: 801px) {
+  body.embedded main:has(> #body):has(> #multi[hidden]) {
+    display: grid;
+    grid-template: "tabs modes" auto "tools tools" auto "stage stage" minmax(0, 1fr) / auto minmax(0, 1fr);
+  }
+  body.embedded main > #tabs { grid-area: tabs; }
+  body.embedded main > .top { grid-area: tools; }
+  body.embedded main > .dh-view-modes { grid-area: modes; justify-content: flex-end; }
+  body.embedded main > #body { grid-area: stage; }
+}
+@media (min-width: 1200px) {
+  body.embedded main:has(> #body):has(> #multi[hidden]) {
+    grid-template: "tabs modes tools" auto "stage stage stage" minmax(0, 1fr) / auto auto minmax(0, 1fr);
+    column-gap: 8px;
+  }
+  body.embedded main > #tabs {
+    gap: 2px;
+  }
+  body.embedded main > #tabs button,
+  body.embedded main > .dh-view-modes button,
+  body.embedded main > .top :is(button, select) {
+    min-height: 28px;
+    padding-block: 2px;
+  }
+  body.embedded main > .top {
+    column-gap: 6px;
+  }
+}
+
+@media (min-width: 801px) {
+  body.embedded #stage .tools {
+    gap: 2px;
+    padding: 3px;
+    border-radius: 6px;
+  }
+  body.embedded #stage .tools > :is(button, select) {
+    min-height: 28px;
+    padding-block: 2px;
+  }
+  body.embedded #stage .tools > :is(#plus, #play, select) {
+    margin-inline-start: 3px;
+    border-inline-start: 1px solid #d9dfe3;
+    padding-inline-start: 9px;
+  }
+}
+
+/* Give the three control groups a stable reading order in the drawing header. */
+@media (min-width: 801px) {
+  body.embedded main:has(> #multi[hidden]):has(> .top > #modes:empty):has(> .dh-view-modes:not([hidden])) {
+    grid-template:
+      "title tabs tabs tabs tabs" auto
+      "modes spacer picker full paper" auto
+      "stage stage stage stage stage" minmax(0, 1fr)
+      / max-content minmax(0, 1fr) auto auto auto;
+    column-gap: 6px;
+    align-items: center;
+
+    > .top { display: contents; }
+    > .top > #title {
+      grid-area: title;
+      margin: 0;
+      padding: 0 10px;
+      font-size: 14px;
+      font-weight: 650;
+      white-space: nowrap;
+      border-left: 3px solid #bc2826;
+    }
+    > #tabs {
+      justify-content: flex-start;
+      gap: 2px;
+      border: 0;
+      padding: 2px 0;
+    }
+    > #tabs button {
+      min-height: 28px;
+      padding: 2px 8px;
+      font-size: 13px;
+    }
+    > #tabs button.active { color: #922b24; background: #fff0eb; }
+    > .dh-view-modes {
+      justify-self: start;
+      align-self: center;
+      gap: 1px;
+      margin: 1px 0;
+      padding: 1px;
+      border: 1px solid #dde2e6;
+      border-radius: 6px;
+      background: #f3f5f6;
+    }
+    > .dh-view-modes button {
+      min-height: 26px;
+      padding: 2px 8px;
+      border-radius: 4px;
+    }
+    > .dh-view-modes button[aria-pressed=true] {
+      background: #fff;
+      color: #20303c;
+      border-color: #cbd4da;
+      font-weight: 600;
+    }
+    > .top > select { grid-area: picker; max-width: 18em; }
+    > .top > #fs { grid-area: full; }
+    > .top > #drawing { grid-area: paper; margin-right: 4px; }
+    > .top > :is(select,button) { margin-block: 2px; min-height: 28px; padding-block: 2px; }
+    > #body { align-self: stretch; }
+    :is(#tabs,.dh-view-modes,.top) > :is(button,select):focus-visible {
+      outline: 2px solid #9e4136;
+      outline-offset: -2px;
+    }
+    @media (min-width: 960px) {
+      > .top > select { width: clamp(155px, 16vw, 200px); }
+      grid-template:
+        "title tabs modes spacer picker full paper" auto
+        "stage stage stage stage stage stage stage" minmax(0, 1fr)
+        / auto auto auto minmax(0, 1fr) auto auto auto;
+    }
+  }
+}

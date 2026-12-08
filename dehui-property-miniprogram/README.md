@@ -1,234 +1,70 @@
 # 德汇创新中心微信小程序
 
-本目录是微信小程序前端代码，属于统一仓库的一部分。
+德汇创新中心微信小程序是 DHIC 物业运营平台的公开展示与租户自助服务端，面向园区访客、招商客户和已匹配的租户联系人。物业内部员工继续使用后台管理系统，小程序第一期不提供内部工作台。
 
-仓库根目录：
+## 项目定位
 
-```text
-dehui-property-vscode
-```
+后台管理系统继续放在 `dehui-property-vscode` 仓库中，小程序仓库只负责微信小程序前端。
 
-小程序目录：
+后端移动端接口统一规划为：
 
 ```text
-dehui-property-vscode\dehui-property-miniprogram
+/api/mobile/**
 ```
 
-GitHub 仓库：
+小程序不得直接调用后台运营端敏感接口，应通过移动端接口完成身份隔离、租户数据隔离和移动端数据裁剪。
+
+## 一期 MVP
+
+一期产品边界为“园区公开展示 + 租户自助服务”：
+
+- 公开用户：微信静默会话、公告、招商房源、预约看房、租户登录
+- 租户用户：账单与发票、合同、报修、会议预约、访客预约、账号管理
+- 登录方式：微信静默会话 + 微信手机号匹配有效租户联系人
+- 内部员工：不展示签到、工单处理、审批或核验入口
+- 当前阶段不实现微信支付，账单只展示线下缴费说明
+
+## 目录结构
 
 ```text
-https://github.com/shao-xiao/Mini-Program
+config/              环境配置
+utils/               请求封装与工具函数
+pages/               小程序页面
+  index/             首页
+  mine/              我的
+  me/                登录与账号管理
+  announcements/     公告
+  bills/             账单
+  contracts/         合同
+  meeting/           会议室预约
+  workorders/        租户报修
+  visitors/          访客预约
+  investment/        招商中心
+  agreements/        用户服务协议
 ```
 
-## 1. 打开方式
+## 开发约定
 
-使用微信开发者工具导入以下项目目录：
+- 所有网络请求必须走 `utils/request.js`
+- API 基础地址从 `config/env.js` 读取
+- 移动端接口统一使用 `/mobile/**`
+- 不在小程序中写死真实 token
+- 不在小程序中越权请求后台运营接口
+- 租户数据必须由后端按当前登录身份对应的租户隔离
+- 客户端不得提交或决定 `tenantId`、`userId`、角色或权限
+- 页面能力统一通过 `utils/capabilities.js` 判断；后端 `capabilities` 字段优先，缺失时才按 `userType` 最小回退
+
+## 关联规划
+
+完整规划见后台仓库：
 
 ```text
-dehui-property-vscode\dehui-property-miniprogram
+dehui-property-vscode/MINIPROGRAM_PLAN.md
 ```
 
-小程序 AppID 配置在：
+后续涉及小程序方向调整时，应先更新该规划文档。
 
-```text
-dehui-property-vscode\dehui-property-miniprogram\project.config.json
-```
+## 2026-07-24 记录更新
 
-本机私有配置不提交：
-
-```text
-dehui-property-vscode\dehui-property-miniprogram\project.private.config.json
-```
-
-## 2. 接口地址
-
-接口配置文件：
-
-```text
-dehui-property-vscode\dehui-property-miniprogram\config\env.js
-```
-
-生产接口地址：
-
-```text
-https://wuye.mingda.com.cn/api
-```
-
-健康检查接口：
-
-```text
-https://wuye.mingda.com.cn/api/ping
-```
-
-小程序所有请求必须通过：
-
-```text
-dehui-property-vscode\dehui-property-miniprogram\utils\request.js
-```
-
-## 3. 页面目录
-
-```text
-dehui-property-vscode\dehui-property-miniprogram\pages\home
-dehui-property-vscode\dehui-property-miniprogram\pages\me
-dehui-property-vscode\dehui-property-miniprogram\pages\announcements
-dehui-property-vscode\dehui-property-miniprogram\pages\bills
-dehui-property-vscode\dehui-property-miniprogram\pages\meeting
-dehui-property-vscode\dehui-property-miniprogram\pages\visitors
-dehui-property-vscode\dehui-property-miniprogram\pages\workorders
-dehui-property-vscode\dehui-property-miniprogram\pages\investment
-dehui-property-vscode\dehui-property-miniprogram\pages\checkin
-```
-
-页面用途：
-
-- `home`：小程序首页入口。
-- `me`：登录、身份绑定、接口联调、后端检查。
-- `announcements`：公告列表和公告详情。
-- `bills`：租户账单查询。
-- `meeting`：会议室预约、取消预约。
-- `visitors`：访客预约、取消预约、车牌号提交。
-- `workorders`：报修工单、取消工单、评价工单、图片上传。
-- `investment`：招商信息和招商线索提交。
-- `checkin`：内部员工上班签到、下班签退、签到记录。
-
-## 4. 本次小程序改动
-
-### 4.1 接口联调
-
-文件：
-
-```text
-dehui-property-vscode\dehui-property-miniprogram\config\env.js
-dehui-property-vscode\dehui-property-miniprogram\utils\request.js
-dehui-property-vscode\dehui-property-miniprogram\pages\me
-```
-
-作用：
-
-- 支持生产地址 `https://wuye.mingda.com.cn/api`。
-- 支持在“我的”页面保存接口地址。
-- 支持检查 `/ping` 是否可用。
-- 支持读取 `/mobile/dev/fixtures` 测试数据。
-- 支持静默请求，避免联调接口失败时频繁弹窗。
-
-### 4.2 员工签到
-
-文件：
-
-```text
-dehui-property-vscode\dehui-property-miniprogram\pages\checkin
-dehui-property-vscode\dehui-property-miniprogram\app.json
-```
-
-作用：
-
-- 新增内部员工签到页面。
-- 支持上班签到和下班签退。
-- 支持获取微信定位。
-- 支持手动填写地点、经纬度、备注。
-- 支持展示我的签到记录。
-- `app.json` 增加定位权限说明。
-
-### 4.3 账单页面
-
-文件：
-
-```text
-dehui-property-vscode\dehui-property-miniprogram\pages\bills
-```
-
-作用：
-
-- 展示账单标题。
-- 展示账单来源。
-- 展示账单备注。
-- 适配后端账单审核和来源追踪字段。
-
-### 4.4 预约和工单操作
-
-文件：
-
-```text
-dehui-property-vscode\dehui-property-miniprogram\pages\meeting
-dehui-property-vscode\dehui-property-miniprogram\pages\visitors
-dehui-property-vscode\dehui-property-miniprogram\pages\workorders
-```
-
-作用：
-
-- 取消会议预约改为 `POST`。
-- 取消访客预约改为 `POST`。
-- 取消工单改为 `POST`。
-- 工单评价改为 `POST`。
-- 与后端兼容性调整保持一致。
-
-### 4.5 招商线索
-
-文件：
-
-```text
-dehui-property-vscode\dehui-property-miniprogram\pages\investment\index.js
-```
-
-作用：
-
-- 招商线索提交成功后显示线索 ID。
-- 方便后台核对小程序提交记录。
-
-## 5. 后端接口约定
-
-小程序移动端接口统一前缀：
-
-```text
-/api/mobile
-```
-
-常用接口：
-
-```text
-GET  /api/ping
-GET  /api/mobile/dev/fixtures
-GET  /api/mobile/checkins
-POST /api/mobile/checkins
-POST /api/mobile/meetings/bookings/{id}/cancel
-POST /api/mobile/visitors/{id}/cancel
-POST /api/mobile/workorders/{id}/cancel
-POST /api/mobile/workorders/{id}/evaluation
-```
-
-## 6. 微信后台配置
-
-微信公众平台服务器域名：
-
-```text
-request 合法域名：https://wuye.mingda.com.cn
-```
-
-如果后续启用上传图片，需要额外配置：
-
-```text
-uploadFile 合法域名：https://wuye.mingda.com.cn
-```
-
-如果后续启用下载文件，需要额外配置：
-
-```text
-downloadFile 合法域名：https://wuye.mingda.com.cn
-```
-
-## 7. 不提交文件
-
-不要提交：
-
-```text
-dehui-property-vscode\dehui-property-miniprogram\project.private.config.json
-dehui-property-vscode\dehui-property-miniprogram\node_modules
-dehui-property-vscode\dehui-property-miniprogram\miniprogram_npm
-dehui-property-vscode\dehui-property-miniprogram\dist
-```
-
-原因：
-
-- `project.private.config.json` 是微信开发者工具本机配置。
-- `node_modules`、`miniprogram_npm`、`dist` 是依赖或构建产物。
+- 已修复登录提交适配：dehui-property-admin/src/views/Login.vue 改为提交 JSON Body（username/password），并指定 Content-Type: application/json，避免后端 HttpMessageNotReadableException。
+- 已新增演示数据脚本：dehui-property-management/scripts/seed_demo_building_tenants_energy.sql（1 个楼宇、3 层、3 间房、3 家租户、6 个表具、18 条近三月读数）用于楼宇/租户水电联动演示。

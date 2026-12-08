@@ -1,57 +1,330 @@
-<view class="page">
-  <view class="section card">
-    <view class="title">访客预约</view>
-    <view class="subtitle">{{identityText || '登录后'}}登记访客并查看到访状态</view>
+<view class="page visitor-data-page {{isPublicMode ? 'public-visitor-page' : 'tenant-visitor-page'}}">
+  <view class="section visitor-source-section">
+    <data-source-panel
+      title="访客通行服务"
+      description="{{isPublicMode ? '无需登录即可预约；访客登记、物业审核与门禁状态统一追踪' : '创建访客预约，并持续跟踪物业审核与门禁状态'}}"
+      source="{{isPublicMode ? '本机预约凭证 · 物业访客系统' : '物业访客管理'}}"
+      scope="{{isPublicMode ? '本机历史与公开预约' : (identityText || '当前租户') + ' · 当前身份范围'}}"
+      status="审核状态同步"
+      tone="service"
+    />
   </view>
 
-  <view wx:if="{{errorMessage}}" class="card section">
-    <view class="empty-title">暂时无法预约访客</view>
-    <view class="empty-desc">{{errorMessage}}</view>
-    <button class="button-primary bind-button" bindtap="goProfile">去登录或绑定身份</button>
-  </view>
-
-  <view wx:if="{{!errorMessage}}" class="section card">
-    <view class="section-title">预约信息</view>
-    <input class="input" placeholder-class="input-placeholder" placeholder="访客姓名" value="{{form.visitorName}}" data-field="visitorName" bindinput="onInput" />
-    <input class="input" placeholder-class="input-placeholder" placeholder="访客手机号" type="number" value="{{form.visitorPhone}}" data-field="visitorPhone" bindinput="onInput" />
-    <input class="input" placeholder-class="input-placeholder" placeholder="租户ID，可不填" type="number" value="{{form.tenantId}}" data-field="tenantId" bindinput="onInput" />
-    <input class="input" placeholder-class="input-placeholder" placeholder="被访人" value="{{form.visitedPerson}}" data-field="visitedPerson" bindinput="onInput" />
-    <input class="input" placeholder-class="input-placeholder" placeholder="来访事由" value="{{form.visitReason}}" data-field="visitReason" bindinput="onInput" />
-    <input class="input" placeholder-class="input-placeholder" placeholder="来访时间，如 2026-05-11 14:30" value="{{form.visitTime}}" data-field="visitTime" bindinput="onInput" />
-    <input class="input" placeholder-class="input-placeholder" placeholder="车牌号，可不填" value="{{form.carPlateNo}}" data-field="carPlateNo" bindinput="onInput" />
-    <textarea class="textarea" placeholder-class="input-placeholder" placeholder="备注，可填写人数、停车需求等" value="{{form.remark}}" data-field="remark" bindinput="onInput" />
-    <button class="button-primary submit-button" loading="{{submitting}}" bindtap="submitVisitor">
-      提交预约
-    </button>
-  </view>
-
-  <view wx:if="{{loading}}" class="card muted">正在加载访客预约...</view>
-
-  <view wx:if="{{!errorMessage && !loading && visitors.length === 0}}" class="card muted">
-    暂无访客预约
-  </view>
-
-  <view wx:if="{{!errorMessage && visitors.length > 0}}" class="section">
-    <view class="section-title">我的访客</view>
-    <view wx:for="{{visitors}}" wx:key="id" class="visitor-card">
-      <view class="visitor-head">
-        <view>
-          <view class="visitor-title">{{item.visitorName}}</view>
-          <view class="visitor-phone">{{item.visitorPhone}}</view>
+  <block wx:if="{{isPublicMode}}">
+    <view class="section card reservation-history-card">
+      <view class="history-source-row">
+        <view class="history-source-dot"></view>
+        <text>记录来源 · 本机预约凭证</text>
+        <text class="history-source-count">{{visitors.length}} 条</text>
+      </view>
+      <view class="section-title history-title">个人预约历史记录</view>
+      <view class="history-scope-tip">仅显示本机提交并保存的预约；更换设备后请凭预约编号联系物业。</view>
+      <view wx:if="{{historyLoading}}" class="history-state">正在刷新预约记录…</view>
+      <view wx:elif="{{historyError}}" class="history-state history-error">
+        <text>{{historyError}}</text>
+        <button class="history-retry" size="mini" bindtap="retryLoad">重试</button>
+      </view>
+      <view wx:elif="{{visitors.length === 0}}" class="history-state">暂无个人预约记录</view>
+      <view wx:else>
+        <view wx:for="{{visitors}}" wx:key="recordKey" class="visitor-card compact-history-card">
+          <view class="visitor-head">
+            <view>
+              <view class="visitor-title">{{item.visitorName}}</view>
+              <view class="visitor-phone">{{item.visitorPhone}}</view>
+            </view>
+            <view class="status {{item.statusClass}}">{{item.statusText}}</view>
+          </view>
+          <view class="visitor-meta">预约编号：{{item.code}}</view>
+          <view class="visitor-meta">来访时间：{{item.visitTimeText}}</view>
+          <view class="visitor-desc">{{item.visitReason}}</view>
+          <view wx:if="{{item.carPlateNo}}" class="visitor-meta">车牌号：{{item.carPlateNo}}</view>
+          <view wx:if="{{item.status === 'PENDING'}}" class="review-tip pending-tip">预约已提交，等待物业审核</view>
+          <view wx:elif="{{item.status === 'REGISTERED' && !item.qrCodeUrl}}" class="review-tip approved-tip">审核已通过，门禁二维码待物业上传</view>
+          <view wx:elif="{{item.status === 'REJECTED'}}" class="review-tip rejected-tip">驳回原因：{{item.reviewRemark || '请联系物业了解详情'}}</view>
+          <button
+            wx:if="{{item.qrCodeUrl}}"
+            class="qr-button"
+            data-key="{{item.recordKey}}"
+            catchtap="showQrCode"
+          >出示门禁二维码</button>
         </view>
-        <view class="status {{item.statusClass}}">{{item.statusText}}</view>
       </view>
-      <view class="visitor-meta">被访人：{{item.visitedPerson}}</view>
-      <view class="visitor-meta">来访时间：{{item.visitTimeText}}</view>
-      <view wx:if="{{item.tenantName}}" class="visitor-meta">拜访租户：{{item.tenantName}}</view>
-      <view class="visitor-desc">{{item.visitReason}}</view>
-      <view wx:if="{{item.remark}}" class="visitor-remark">{{item.remark}}</view>
-      <view wx:if="{{item.leaveTime}}" class="visitor-meta">离场时间：{{item.leaveTimeText}}</view>
-      <view wx:if="{{item.cancellable}}" class="visitor-actions">
-        <button class="cancel-button" size="mini" data-id="{{item.id}}" bindtap="cancelVisitor">
-          取消预约
-        </button>
+    </view>
+
+    <view class="section card public-visitor-form">
+      <view class="public-form-heading">
+        <view>
+          <view class="section-title public-section-title">新增访客预约</view>
+          <view class="form-source-text">字段来源 · 访客预约固定业务字段</view>
+        </view>
+        <view class="public-visitor-badge">免登录</view>
       </view>
+      <view class="visitor-process">
+        <view class="visitor-process-item active">
+          <view class="visitor-process-index">01</view>
+          <view class="visitor-process-text">提交预约</view>
+        </view>
+        <view class="visitor-process-line"></view>
+        <view class="visitor-process-item">
+          <view class="visitor-process-index">02</view>
+          <view class="visitor-process-text">物业审核</view>
+        </view>
+        <view class="visitor-process-line"></view>
+        <view class="visitor-process-item">
+          <view class="visitor-process-index">03</view>
+          <view class="visitor-process-text">门禁核验</view>
+        </view>
+      </view>
+      <view class="public-field-grid">
+        <input
+          class="input public-input"
+          placeholder-class="input-placeholder"
+          placeholder="访客姓名"
+          maxlength="64"
+          value="{{form.visitorName}}"
+          data-field="visitorName"
+          bindinput="onInput"
+        />
+        <input
+          class="input public-input"
+          placeholder-class="input-placeholder"
+          placeholder="访客手机号"
+          type="number"
+          maxlength="11"
+          value="{{form.visitorPhone}}"
+          data-field="visitorPhone"
+          bindinput="onInput"
+        />
+      </view>
+      <view class="picker-grid public-picker-grid">
+        <calendar-date-field
+          class="picker-field"
+          value="{{form.visitDate}}"
+          min-date="{{today}}"
+          bind:change="onVisitDateChange"
+        />
+        <calendar-time-field
+          class="picker-field"
+          value="{{form.visitClock}}"
+          title="选择来访时间"
+          placeholder="选择来访时间"
+          bind:change="onVisitTimeChange"
+        />
+      </view>
+      <view class="public-field-grid">
+        <input
+          class="input public-input"
+          placeholder-class="input-placeholder"
+          placeholder="来访单位（选填）"
+          maxlength="128"
+          value="{{form.visitCompany}}"
+          data-field="visitCompany"
+          bindinput="onInput"
+        />
+        <input
+          class="input public-input"
+          placeholder-class="input-placeholder"
+          placeholder="车牌号（选填）"
+          maxlength="32"
+          value="{{form.carPlateNo}}"
+          data-field="carPlateNo"
+          bindinput="onInput"
+        />
+      </view>
+      <textarea
+        class="textarea public-reason-textarea"
+        placeholder-class="input-placeholder"
+        placeholder="请填写来访事由"
+        maxlength="500"
+        value="{{form.visitReason}}"
+        data-field="visitReason"
+        bindinput="onInput"
+      />
+      <textarea
+        class="textarea public-remark-textarea"
+        placeholder-class="input-placeholder"
+        placeholder="备注（选填）"
+        maxlength="500"
+        value="{{form.remark}}"
+        data-field="remark"
+        bindinput="onInput"
+      />
+      <view class="public-submit-row">
+        <view class="public-privacy-tip">提交前会展示隐私说明；本机凭证仅用于回查该笔预约。</view>
+        <button
+          class="button-primary submit-button public-submit-button"
+          loading="{{submitting}}"
+          disabled="{{submitting}}"
+          bindtap="submitVisitor"
+        >提交访客预约</button>
+      </view>
+    </view>
+  </block>
+
+  <block wx:else>
+    <view wx:if="{{pageState === 'login-required'}}" class="card section">
+      <view class="empty-title">登录后提交访客预约</view>
+      <view class="empty-desc">{{errorMessage}}</view>
+      <button class="button-primary bind-button" bindtap="goProfile">去登录</button>
+    </view>
+
+    <view wx:elif="{{pageState === 'unauthorized'}}" class="card section">
+      <view class="empty-title">当前账号暂无访客预约资格</view>
+      <view class="empty-desc">{{errorMessage}}</view>
+      <button class="button-primary bind-button" bindtap="goProfile">查看账号</button>
+    </view>
+
+    <view wx:elif="{{pageState === 'error'}}" class="card section">
+      <view class="empty-title">访客预约加载失败</view>
+      <view class="empty-desc">{{errorMessage}}</view>
+      <button class="button-primary bind-button" bindtap="retryLoad">重新加载</button>
+    </view>
+
+    <view wx:elif="{{pageState === 'loading'}}" class="card muted">正在加载访客预约…</view>
+
+    <block wx:else>
+      <view class="section card reservation-history-section tenant-history-panel">
+        <view class="tenant-history-heading">
+          <view>
+            <view class="tenant-section-source">
+              <view class="tenant-section-source-dot"></view>
+              <text>记录来源 · 物业访客系统</text>
+            </view>
+            <view class="section-title history-title">个人预约历史记录</view>
+            <view class="tenant-history-identity">{{identityText || '当前租户'}} · 审核及门禁状态</view>
+          </view>
+          <view class="tenant-history-count">{{total}} 条</view>
+        </view>
+        <view wx:if="{{visitors.length === 0}}" class="history-state tenant-history-empty">
+          <text class="tenant-empty-title">暂无预约记录</text>
+          <text class="tenant-empty-desc">提交后可在此查看审核结果与门禁二维码</text>
+        </view>
+        <view
+          wx:for="{{visitors}}"
+          wx:key="recordKey"
+          class="visitor-card tenant-history-item"
+          data-id="{{item.id}}"
+          bindtap="openDetail"
+        >
+          <view class="visitor-head">
+            <view class="tenant-visitor-main">
+              <view class="tenant-visitor-name-row">
+                <view class="visitor-title">{{item.visitorName}}</view>
+                <view class="visitor-phone">{{item.visitorPhone}}</view>
+              </view>
+              <view class="visitor-meta">{{item.visitTimeText}}</view>
+            </view>
+            <view class="tenant-status-column">
+              <view class="status {{item.statusClass}}">{{item.statusText}}</view>
+              <view class="tenant-detail-hint">详情 ›</view>
+            </view>
+          </view>
+          <view class="visitor-desc tenant-visitor-desc">{{item.visitReason}}</view>
+          <view class="tenant-visitor-facts">
+            <text wx:if="{{item.code}}">编号 {{item.code}}</text>
+            <text wx:if="{{item.visitCompany || item.companyName}}">单位 {{item.visitCompany || item.companyName}}</text>
+            <text wx:if="{{item.carPlateNo}}">车牌 {{item.carPlateNo}}</text>
+          </view>
+          <view wx:if="{{item.status === 'PENDING'}}" class="review-tip tenant-review-tip pending-tip">等待物业审核</view>
+          <view wx:elif="{{item.status === 'REGISTERED' && !item.qrCodeUrl}}" class="review-tip tenant-review-tip approved-tip">审核通过 · 二维码待物业上传</view>
+          <view wx:elif="{{item.status === 'REJECTED'}}" class="review-tip tenant-review-tip rejected-tip">驳回：{{item.reviewRemark || '请联系物业了解详情'}}</view>
+          <view wx:if="{{item.qrCodeUrl || item.cancellable}}" class="tenant-visitor-actions">
+            <button
+              wx:if="{{item.qrCodeUrl}}"
+              class="qr-button tenant-action-button"
+              data-key="{{item.recordKey}}"
+              catchtap="showQrCode"
+            >门禁二维码</button>
+            <button
+              wx:if="{{item.cancellable}}"
+              class="cancel-button tenant-action-button"
+              size="mini"
+              data-id="{{item.id}}"
+              catchtap="cancelVisitor"
+            >取消预约</button>
+          </view>
+        </view>
+        <view wx:if="{{visitors.length > 0 && (loadingMore || !noMore)}}" class="more tenant-history-more">
+          {{loadingMore ? '加载中…' : '上拉加载更多'}}
+        </view>
+      </view>
+
+      <view class="section card tenant-visitor-form">
+        <view class="tenant-form-heading">
+          <view>
+            <view class="section-title tenant-form-title">新增访客预约</view>
+            <view class="tenant-form-tip">字段来源 · 后台字段平台　提交后进入物业审核</view>
+          </view>
+          <view class="tenant-required-tip"><text>*</text> 必填</view>
+        </view>
+        <view class="visitor-process tenant-process">
+          <view class="visitor-process-item active">
+            <view class="visitor-process-index">01</view>
+            <view class="visitor-process-text">填写信息</view>
+          </view>
+          <view class="visitor-process-line"></view>
+          <view class="visitor-process-item">
+            <view class="visitor-process-index">02</view>
+            <view class="visitor-process-text">物业审核</view>
+          </view>
+          <view class="visitor-process-line"></view>
+          <view class="visitor-process-item">
+            <view class="visitor-process-index">03</view>
+            <view class="visitor-process-text">门禁通行</view>
+          </view>
+        </view>
+        <dynamic-form
+          id="schemaForm"
+          module-key="visitors"
+          schema="{{fieldSchema}}"
+          values="{{form}}"
+          compact="{{true}}"
+          bind:change="onSchemaChange"
+          bind:uploadstate="onUploadState"
+        />
+        <block wx:if="{{false}}">
+          <input class="input" placeholder-class="input-placeholder" placeholder="访客姓名" value="{{form.visitorName}}" data-field="visitorName" bindinput="onInput" />
+          <input class="input" placeholder-class="input-placeholder" placeholder="访客手机号" type="number" maxlength="20" value="{{form.visitorPhone}}" data-field="visitorPhone" bindinput="onInput" />
+          <input class="input" placeholder-class="input-placeholder" placeholder="来访单位，可不填" value="{{form.visitCompany}}" data-field="visitCompany" bindinput="onInput" />
+          <input class="input" placeholder-class="input-placeholder" placeholder="来访事由" value="{{form.visitReason}}" data-field="visitReason" bindinput="onInput" />
+          <view class="picker-grid">
+            <calendar-date-field class="picker-field" value="{{form.visitDate}}" min-date="{{today}}" bind:change="onVisitDateChange" />
+            <calendar-time-field class="picker-field" value="{{form.visitClock}}" title="选择来访时间" placeholder="选择来访时间" bind:change="onVisitTimeChange" />
+          </view>
+          <input class="input" placeholder-class="input-placeholder" placeholder="车牌号，可不填" value="{{form.carPlateNo}}" data-field="carPlateNo" bindinput="onInput" />
+          <input class="input" placeholder-class="input-placeholder" placeholder="备注，可不填" value="{{form.remark}}" data-field="remark" bindinput="onInput" />
+        </block>
+        <button
+          class="button-primary submit-button tenant-submit-button"
+          loading="{{submitting}}"
+          disabled="{{submitting}}"
+          bindtap="submitVisitor"
+        >提交访客预约</button>
+      </view>
+    </block>
+  </block>
+
+  <view wx:if="{{qrPopupVisible}}" class="qr-mask" catchtap="closeQrCode">
+    <view class="qr-dialog" catchtap="stopPropagation">
+      <view class="qr-dialog-head">
+        <view class="qr-dialog-title">预约通过</view>
+        <view class="qr-close" bindtap="closeQrCode">×</view>
+      </view>
+      <view class="qr-code-text">预约码：{{qrVisitor.code || qrVisitor.invitationNumber}}</view>
+      <view class="qr-instruction">访客可凭二维码直接刷门禁通行</view>
+      <view class="qr-image-wrap">
+        <view wx:if="{{qrLoading}}" class="qr-loading">二维码加载中…</view>
+        <image
+          wx:elif="{{qrImagePath}}"
+          class="qr-image"
+          src="{{qrImagePath}}"
+          mode="aspectFit"
+          show-menu-by-longpress
+        />
+        <view wx:else class="qr-loading">二维码加载失败，请关闭后重试</view>
+      </view>
+      <view class="qr-longpress-tip">可长按二维码识别或保存</view>
+      <button class="qr-close-button" bindtap="closeQrCode">关闭</button>
     </view>
   </view>
 </view>

@@ -4,7 +4,7 @@
       <template #header>
         <div class="card-header">
           <span>空间资产</span>
-          <el-button type="primary" @click="openCreateDialog">新增资产</el-button>
+          <el-button v-if="hasPermission('asset:create')" type="primary" @click="openCreateDialog">新增资产</el-button>
         </div>
       </template>
 
@@ -18,19 +18,21 @@
           </el-select>
         </el-form-item>
         <el-form-item label="楼层">
-          <el-select v-model="query.floorId" class="filter-select" clearable placeholder="全部楼层" @change="loadAssets">
+          <el-select v-model="query.floorId" class="filter-select" clearable placeholder="全部楼层" @change="searchAssets">
             <el-option v-for="item in queryFloors" :key="item.id" :label="formatFloorLabel(item)" :value="item.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="状态">
-          <el-select v-model="query.status" class="filter-select" clearable placeholder="全部状态" @change="loadAssets">
+          <el-select v-model="query.status" class="filter-select" clearable placeholder="全部状态" @change="searchAssets">
             <el-option v-for="item in assetStatuses" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" @click="loadAssets">查询</el-button>
+          <el-button type="primary" @click="searchAssets">查询</el-button>
         </el-form-item>
       </el-form>
+
+      <ListSummaryGrid :cards="summaryCards" />
 
       <el-table v-loading="loading" :data="assets" border style="width: 100%">
         <el-table-column prop="assetCode" label="资产编号" min-width="140" />
@@ -53,12 +55,24 @@
         <el-table-column prop="nextMaintenanceDate" label="下次维保" width="120" />
         <el-table-column label="操作" width="210" fixed="right">
           <template #default="{ row }">
-            <el-button size="small" @click="openEditDialog(row)">编辑</el-button>
-            <el-button size="small" @click="openTransferDialog(row)">转移</el-button>
-            <el-button size="small" type="danger" @click="deleteAsset(row)">删除</el-button>
+            <el-button v-if="hasPermission('asset:update')" size="small" @click="openEditDialog(row)">编辑</el-button>
+            <el-button v-if="hasPermission('asset:update')" size="small" @click="openTransferDialog(row)">转移</el-button>
+            <el-button v-if="hasPermission('asset:delete')" size="small" type="danger" @click="deleteAsset(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
+
+      <div class="pagination-wrapper">
+        <el-pagination
+          v-model:current-page="pagination.currentPage"
+          v-model:page-size="pagination.pageSize"
+          :total="pagination.total"
+          :page-sizes="[10, 20, 50, 100]"
+          layout="total, sizes, prev, pager, next, jumper"
+          @current-change="loadAssets"
+          @size-change="handleSizeChange"
+        />
+      </div>
     </el-card>
 
     <el-dialog v-model="dialogVisible" :title="form.id ? '编辑资产' : '新增资产'" width="680px">
@@ -120,7 +134,7 @@
 
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="saveAsset">保存</el-button>
+        <el-button v-if="form.id ? hasPermission('asset:update') : hasPermission('asset:create')" type="primary" :loading="saving" @click="saveAsset">保存</el-button>
       </template>
     </el-dialog>
 
@@ -150,17 +164,21 @@
       </el-form>
       <template #footer>
         <el-button @click="transferVisible = false">取消</el-button>
-        <el-button type="primary" @click="transferAsset">确认转移</el-button>
+        <el-button v-if="hasPermission('asset:update')" type="primary" @click="transferAsset">确认转移</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../../utils/request'
+import { hasPermission } from '../../utils/permission'
+import { createPagination, pageParams, readPage, resetToFirstPage } from '../../utils/pagination'
 
+import { buildCountSummaryCards, loadListTotal } from '../../utils/listSummary'
+import ListSummaryGrid from '../../components/ListSummaryGrid.vue'
 const buildings = ref([])
 const queryFloors = ref([])
 const formFloors = ref([])
@@ -172,7 +190,20 @@ const loading = ref(false)
 const saving = ref(false)
 const dialogVisible = ref(false)
 const transferVisible = ref(false)
+const pagination = reactive(createPagination(20))
+const overallTotal = ref(0)
 
+const summaryCards = computed(() => buildCountSummaryCards({
+  total: overallTotal.value || pagination.total,
+  filtered: pagination.total,
+  current: assets.value.length,
+  unit: '资产',
+  totalDesc: '空间资产档案',
+  extraCards: [
+    { label: '正常资产', value: assets.value.filter(item => ['NORMAL', 'IN_USE', 'ENABLED'].includes(item.status)).length, desc: '可正常使用', tone: 'success' },
+    { label: '需维护', value: assets.value.filter(item => ['MAINTENANCE', 'REPAIRING', 'SCRAPPED', 'DISABLED'].includes(item.status)).length, desc: '需维护/停用/报废', tone: 'warning' }
+  ]
+}))
 const assetStatuses = [
   { label: '使用中', value: 'IN_USE' },
   { label: '闲置', value: 'IDLE' },
@@ -236,25 +267,31 @@ function formatFloorLabel(floor) {
 
 async function loadBuildings() {
   const data = await request.get('/buildings')
-  buildings.value = Array.isArray(data) ? data : (data?.content || [])
+  buildings.value = readPage(data).records
 }
 
 async function loadFloors(buildingId) {
   if (!buildingId) return []
   const data = await request.get('/floors', { params: { building_id: buildingId } })
-  return Array.isArray(data) ? data : []
+  return readPage(data).records
 }
 
 async function loadRooms(buildingId, floorId) {
   if (!buildingId || !floorId) return []
-  const data = await request.get('/rooms', { params: { building_id: buildingId, floor_id: floorId } })
-  return Array.isArray(data) ? data : []
+  const data = await request.get('/rooms', { params: { building_id: buildingId, floor_id: floorId, page: 1, pageSize: 100 } })
+  return readPage(data).records
 }
 
 async function onQueryBuildingChange() {
+  resetToFirstPage(pagination)
   query.floorId = null
   queryFloors.value = await loadFloors(query.buildingId)
   await loadAssets()
+}
+
+function searchAssets() {
+  resetToFirstPage(pagination)
+  loadAssets()
 }
 
 async function loadAssets() {
@@ -265,10 +302,14 @@ async function loadAssets() {
         keyword: query.keyword || undefined,
         buildingId: query.buildingId || undefined,
         floorId: query.floorId || undefined,
-        status: query.status || undefined
+        status: query.status || undefined,
+        ...pageParams(pagination)
       }
     })
-    assets.value = Array.isArray(data) ? data : []
+    const page = readPage(data)
+    assets.value = page.records
+    pagination.total = page.total
+    overallTotal.value = await loadListTotal('/assets')
   } finally {
     loading.value = false
   }
@@ -284,6 +325,11 @@ async function onFormBuildingChange() {
 async function onFormFloorChange() {
   form.roomId = null
   formRooms.value = await loadRooms(form.buildingId, form.floorId)
+}
+
+function handleSizeChange() {
+  resetToFirstPage(pagination)
+  loadAssets()
 }
 
 function openCreateDialog() {
@@ -395,5 +441,10 @@ onMounted(async () => {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 12px;
+}
+.pagination-wrapper {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
 }
 </style>
