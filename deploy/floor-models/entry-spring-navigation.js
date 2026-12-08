@@ -5,6 +5,23 @@ let panel,key='';
 const sums={"b1": "3a1d72b590726562bb8da44c470418e28df0cacf89fdf7bba262641a42c76bd7", "f4": "a68a3f1b4604cef0d79768e5f6901f97a8e97891cf4c4f4aa05133c17644f121", "f1": "4b6751e9fb31cae21cee7f1f22e18719023503d22ca3313d9ba52eef4e8ea957", "f2": "3d1361e975e59a12c0a406b2996b6712b00aa00739270eaaeb299e39a1783f2f", "f3": "619e3108bac7e0df4aca603bc40bb6a63d718e77948df7516878e0371b37583d", "f5": "b0fe0f9241c306ac00b17342cebb6e4f3dcd01e49332d65476e484afc8252e27", "f6": "e71d3f16387939db187bdc3a75f4d1d30c75ffad0ec6e2818c6e4eeba7862f7e", "f7": "17499dfb5e5244a08262985e09a8a8938aa45e038dc77ad120daadb20fd39e4d", "f8": "7c0983df60b1ec0c7a07b624e8f356149fddb9d7ae59e6645da48f4d73b1c6cf", "f9": "9d17f1f730bb6a1525e230bd2020d322ecd456a67f90c9ad31a50cec01074192", "machine": "45050dec3606b3f44a1d898424af413e2399e197cfd122d69146efc7778a6e8a", "roof": "e54af2ce314da9c47a582c9b1aa61813027946cd6ee1403715d7fc74b8e3eb15"};
 let warm=null, timer=0, expiry=0, target=null;
 const urlFor=r=>'/floor-model-ui-r2/'+r.key+'/viewer.html';
+// Viewers are separately deployed documents with their own cached styles.
+const stageStylesheet = document.currentScript.dataset.stageCss;
+function createViewerFrame() {
+  const frame = document.createElement('iframe');
+  if (stageStylesheet) {
+    frame.addEventListener('load', () => {
+      const head = frame.contentDocument?.head;
+      if (!head || head.querySelector('link[data-floor-stage]')) return;
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = stageStylesheet;
+      link.dataset.floorStage = '';
+      head.append(link);
+    });
+  }
+  return frame;
+}
 function discard(){
   clearTimeout(timer);clearTimeout(expiry);warm?.frame.remove();warm=null;target=null;
 }
@@ -15,7 +32,7 @@ function stageFloor(r,button){
   if(cache?.token!==token || !cache.files.has(sums[r.key])){
     timer=setTimeout(()=>stageFloor(r,button),180);return;
   }
-  const frame=document.createElement('iframe');
+  const frame=createViewerFrame();
   frame.inert=true;frame.tabIndex=-1;frame.setAttribute('aria-hidden','true');
   frame.style.cssText='position:fixed;left:0;top:105vh;width:'+button.closest('section.directory').clientWidth+'px;height:86vh;border:0;pointer-events:none';
   frame.title=r.label+' 模型预载';frame.src=urlFor(r);document.body.append(frame);
@@ -46,7 +63,7 @@ function mount(){
  if(matches.length>1){const nav=document.createElement('nav');nav.setAttribute('aria-label','屋顶模型');nav.style.cssText='display:flex;gap:14px;padding:8px 0';for(const item of matches){const a=document.createElement('a');a.href='#model-'+item.key;a.textContent=item.label;if(r===item)a.style.fontWeight='650';nav.append(a)}panel.append(nav)}
  head.after(panel);
  const reuse=warm?.key===r.key && warm.token===localStorage.getItem('token') && warm.frame.isConnected;
- const frame=reuse?warm.frame:document.createElement('iframe');
+ const frame=reuse?warm.frame:createViewerFrame();
  if(reuse){warm=null;panel.moveBefore(frame,null);frame.inert=false;frame.removeAttribute('aria-hidden');frame.removeAttribute('tabindex')}
  else{frame.src=urlFor(r);panel.append(frame)}
  discard();frame.allowFullscreen=true;frame.title=r.label+' 六专业三维模型';frame.style.cssText='display:block;width:100%;height:clamp(590px,86vh,1120px);border:0;background:white';
